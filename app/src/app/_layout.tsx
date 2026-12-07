@@ -247,7 +247,7 @@ export default function RootLayout() {
             <Stack.Screen name="hub/[key]" options={{ title: '' }} />
             <Stack.Screen name="inbox/compose" options={{ title: 'New Email' }} />
             {/* The voice assistant (build 43, 2026-12-07) — admins; the screen checks. */}
-            <Stack.Screen name="assistant" options={{ title: 'Assistant' }} />
+            <Stack.Screen name="assistant" options={{ title: 'Jarvis' }} />
           </Stack>
           {/* Sales: the Keypad button + window, bottom-right on every screen; for
               anyone, the green way back to a live call (2026-10-09). */}

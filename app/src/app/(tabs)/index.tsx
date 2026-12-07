@@ -203,7 +203,7 @@ export default function HomeScreen() {
               </Card>
             </FadeInUp>
 
-            {/* The voice assistant (build 43) — admins only; off while IN_APP_ASSISTANT_ENABLED is false. */}
+            {/* Jarvis (build 43) — admins only; hands off to the Claude app. Gated by IN_APP_ASSISTANT_ENABLED. */}
             {isAdmin && IN_APP_ASSISTANT_ENABLED ? (
               <FadeInUp index={0}>
                 <Card padded={false}>
@@ -212,7 +212,7 @@ export default function HomeScreen() {
                     iconColor={hubColors.systems.fg}
                     iconBackground={hubColors.systems.bg}
                     title={ASSISTANT_ENTRY.title}
-                    subtitle="Hold the mic button (bottom right) to talk, or tap here"
+                    subtitle="Talk — Jarvis sends it to Claude"
                     onPress={() => router.push(ASSISTANT_ENTRY.href)}
                   />
                 </Card>

@@ -1,4 +1,10 @@
 /**
+ * UNUSED SINCE THE 2026-12-07 REWORK — nothing in the app calls the functions
+ * below (only the `AssistantContext` type is still imported). Jarvis now hands
+ * off to the Claude app (lib/claudeHandoff.ts) and never calls the `assistant`
+ * edge function, which needs an Anthropic API key the owner will not add.
+ * Kept for reference; do not wire it back in without that decision.
+ *
  * The assistant ("Jarvis", build 43, 2026-12-07) — the data side.
  *
  * Talks to the `assistant` edge function (admins only; Anthropic Messages API

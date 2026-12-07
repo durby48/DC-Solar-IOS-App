@@ -155,16 +155,18 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'monitoring', title: 'Monitoring Logins', icon: 'pulse', href: '/more/monitoring', hub: 'systems', tone: 'systems', gate: 'admin' },
   { key: 'marketing-photos', title: 'Marketing Photos', icon: 'images', href: '/marketing-photos', hub: 'systems', tone: 6, gate: 'admin' },
   // The voice assistant (build 43, 2026-12-07); Home also shows it as its own row for admins.
-  { key: 'assistant', title: 'Assistant', icon: 'mic', href: '/assistant' as never, hub: 'systems', tone: 7, gate: 'admin', subtitle: 'Talk to Jarvis — schedule, money, CRM, drafts' },
+  { key: 'assistant', title: 'Jarvis', icon: 'mic', href: '/assistant' as never, hub: 'systems', tone: 7, gate: 'admin', subtitle: 'Talk — Jarvis sends it to Claude' },
   { key: 'card-catalog', title: 'Card Catalog', icon: 'library', href: '/cards/catalog', hub: 'systems', tone: 3, gate: 'admin', subtitle: 'Sync jobs to cards' },
 ];
 
 /**
- * In-app voice assistant switch (2026-12-07): OFF. Devon chose no Anthropic API —
- * his assistant is the DC Solar connector inside the Claude app (docs/CLAUDE_CONNECTOR.md).
- * The screen, mic and `assistant` edge function stay in the code; flip this to bring them back.
+ * In-app voice assistant switch (2026-12-07): ON again, as a HANDOFF. Devon chose
+ * no Anthropic API — Jarvis now only captures speech on the phone and hands the
+ * words to the Claude app (lib/claudeHandoff.ts), where the DC Solar connector
+ * (docs/CLAUDE_CONNECTOR.md) has the data. The `assistant` edge function is not called.
+ * Controls the FAB mic, the Home row and the hub entry (admins only).
  */
-export const IN_APP_ASSISTANT_ENABLED = false;
+export const IN_APP_ASSISTANT_ENABLED = true;
 
 /** The assistant entry, for the admin-only row on Home. */
 export const ASSISTANT_ENTRY: HubItem = HUB_ITEMS.find((i) => i.key === 'assistant')!;

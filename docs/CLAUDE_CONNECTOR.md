@@ -54,6 +54,34 @@ text chat. The examples it names are Google and Slack connectors. A custom conne
 voice mode has not been seen working yet, so try it once. If DC Solar doesn't respond in
 voice mode, it will still work in a typed chat on the phone.
 
+## Jarvis in the DC Solar app
+
+Jarvis (admins only) is the in-app front door to Claude. It does **not** call the
+Anthropic API or any server (the `assistant` edge function is no longer used). It only
+captures what you say and hands it to the Claude app:
+
+1. **Hold the mic** — the floating mic (bottom right, any screen) or the big one on the
+   Jarvis screen (Home → Jarvis, or Systems hub). iPhone speech recognition shows your words
+   live; let go and they land in Jarvis's text box, which you can edit. On the web, type.
+   Or tap a quick prompt ("What's on the schedule this week?", "Who owes us money?", …).
+2. **Ask Claude** — copies the text and opens the Claude app (`claude://`; if it isn't
+   installed, claude.ai/new in Safari). Paste and send. The DC Solar connector gives Claude
+   the business data. For a spoken back-and-forth, tap Claude's voice button there.
+3. **Send to Claude Code (this app's project)** — opens a new Claude Code session prefilled
+   with "From Devon via DC Solar app Jarvis: …" on the `durby48/DC-Solar-IOS-App` repo
+   (`claude://code/new?q=…&repo=…`, fallback https://claude.ai/code/new?…). Use it for app
+   changes and builds.
+
+If a customer, lead or job is open when you start, Jarvis adds "(Open record: /crm/<id>)"
+(you can untick it). Jarvis only speaks short confirmations ("Sending to Claude"); the voice,
+speed and on/off are under the sliders icon on the Jarvis screen. Links:
+support.claude.com/en/articles/14898120 (mobile URL scheme).
+
+**Fastest voice path without the DC Solar app:** add the Claude widget to the iPhone Home
+Screen (support.claude.com/en/articles/10263469, iOS 18+). Its mic button opens Claude in
+dictation mode. Touch and hold the Home Screen → Edit → Add Widget → search "Claude" →
+Add Widget → Done.
+
 ## What Claude can do
 
 | Tool | What it does |

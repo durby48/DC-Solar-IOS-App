@@ -1,13 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import {
-  fetchThreadMessages,
-  sendToAssistant,
-  type AssistantAction,
-  type AssistantContext,
-  type AssistantMessage,
-} from '@/lib/assistant';
+import type { AssistantContext } from '@/lib/assistant';
 import { getCallSession, isLive, useCallSession } from '@/lib/callSession';
 import {
   abortListening,
@@ -20,26 +14,29 @@ import {
 } from '@/lib/speech';
 
 /**
- * The live assistant conversation, owned by the app rather than a screen
+ * Jarvis's microphone, voice and draft, owned by the app rather than a screen
  * (build 43, 2026-12-07) — so the floating mic on any screen and the full
- * /assistant screen share one conversation, one microphone and one voice.
+ * /assistant screen share one microphone, one voice and one draft.
  *
- * Flow: hold the mic → `beginListening` (on-device speech-to-text, live
- * transcript) → let go → `finishListening` (the recognizer delivers its final
- * text, then it is sent) → `thinking` → the reply is spoken (`speaking`) →
- * `idle`. `stopAll` silences everything at once.
+ * NO SERVER (2026-12-07 rework): Jarvis no longer calls the `assistant` edge
+ * function / Anthropic API. Flow: hold the mic → `beginListening` (on-device
+ * speech-to-text, live transcript) → let go → `finishListening` (the
+ * recognizer delivers its final words) → they become the `draft` → the
+ * /assistant screen hands the draft to the Claude app (lib/claudeHandoff.ts).
+ * Speech out is only short local confirmations ("Sending to Claude").
  *
  * Twilio owns the audio during a call: `useAssistantCallGuard` (mounted by the
  * FAB layer) stops listening and speaking the moment a call goes live, and
  * nothing starts while one is live.
  */
 
-export type AssistantPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
+export type AssistantPhase = 'idle' | 'listening' | 'speaking';
 
 export interface AssistantSettings {
   /** A voice identifier; null = the best en-US voice on the device. */
   voice: string | null;
   rate: number;
+  /** Speak the short confirmations ("Sending to Claude"). Key kept from the API era. */
   speakReplies: boolean;
 }
 
@@ -47,14 +44,11 @@ export interface AssistantState {
   phase: AssistantPhase;
   transcript: string;
   error: string | null;
-  notConfigured: boolean;
-  threadId: string | null;
-  messages: AssistantMessage[];
+  /** What Devon will hand to Claude — the heard words, editable in the text box. */
+  draft: string;
   /** What the person has open (a customer, lead or job), set by screens / the FAB. */
   context: AssistantContext | null;
   settings: AssistantSettings;
-  /** The reply that just arrived — the FAB shows it as a bubble for a moment. */
-  lastReply: { text: string; at: number } | null;
 }
 
 const SETTINGS_KEY = 'assistant.settings';
@@ -64,17 +58,14 @@ let state: AssistantState = {
   phase: 'idle',
   transcript: '',
   error: null,
-  notConfigured: false,
-  threadId: null,
-  messages: [],
+  draft: '',
   context: null,
   settings: DEFAULT_SETTINGS,
-  lastReply: null,
 };
 const listeners = new Set<() => void>();
-/** Bumped by every new request / new thread so a late reply never lands in the wrong place. */
-let generation = 0;
 let sendWhenEnded = false;
+/** Called once with the final words of a hold-to-talk (the FAB opens the screen). */
+let onHeardOnce: ((text: string) => void) | null = null;
 let endTimer: ReturnType<typeof setTimeout> | null = null;
 let defaultVoice: string | null | undefined;
 let settingsLoaded = false;
@@ -134,6 +125,8 @@ async function voiceToUse(): Promise<string | null> {
 // ---------------------------------------------------------------- context
 
 export function setAssistantContext(context: AssistantContext | null): void {
+  // The Jarvis screen itself is not a record: keep what was open before it.
+  if (context?.route === '/assistant') return;
   const a = state.context;
   if (a?.route === context?.route && a?.customerId === context?.customerId && a?.leadId === context?.leadId && a?.jobId === context?.jobId) return;
   set({ context });
@@ -159,7 +152,7 @@ export function useAssistantScreenContext(context: AssistantContext | null): voi
   }, [key]);
 }
 
-function currentContext(): AssistantContext | null {
+export function currentContext(): AssistantContext | null {
   if (!screenContext) return state.context;
   return { ...(state.context ?? {}), ...screenContext };
 }
@@ -180,6 +173,12 @@ export async function speakText(text: string): Promise<void> {
   if (started) set({ phase: 'speaking' });
 }
 
+/** A short local confirmation — only if spoken confirmations are on and no call is live. */
+export function speakConfirmation(text: string): void {
+  if (!state.settings.speakReplies) return;
+  void speakText(text);
+}
+
 export function stopTalking(): void {
   stopSpeaking();
   if (state.phase === 'speaking') set({ phase: 'idle' });
@@ -191,7 +190,7 @@ export function voiceInputAvailable(): boolean {
   return speechInputSupported();
 }
 
-export async function beginListening(): Promise<void> {
+export async function beginListening(onHeard?: (text: string) => void): Promise<void> {
   if (isLive(getCallSession())) {
     set({ error: 'Not while a call is on — the call has the microphone.' });
     return;
@@ -199,6 +198,7 @@ export async function beginListening(): Promise<void> {
   if (state.phase === 'listening') return;
   stopSpeaking();
   sendWhenEnded = false;
+  onHeardOnce = onHeard ?? null;
   set({ phase: 'listening', transcript: '', error: null });
   const ok = await startListening({
     onTranscript: (text) => set({ transcript: text }),
@@ -206,21 +206,21 @@ export async function beginListening(): Promise<void> {
     onEnd: () => {
       if (endTimer) clearTimeout(endTimer);
       endTimer = null;
-      const shouldSend = sendWhenEnded;
+      const shouldKeep = sendWhenEnded;
       sendWhenEnded = false;
       if (state.phase === 'listening') set({ phase: 'idle' });
-      if (shouldSend) void sendHeard();
+      if (shouldKeep) keepHeard();
     },
   });
   if (!ok && getAssistantState().phase === 'listening') set({ phase: 'idle' });
 }
 
-/** Released the mic: wait for the final words, then send them. */
+/** Released the mic: wait for the final words, then put them in the draft. */
 export function finishListening(): void {
   if (state.phase !== 'listening') return;
   sendWhenEnded = true;
   stopListening();
-  // If the recognizer never reports its end, send what we have anyway.
+  // If the recognizer never reports its end, keep what we have anyway.
   if (endTimer) clearTimeout(endTimer);
   endTimer = setTimeout(() => {
     endTimer = null;
@@ -228,88 +228,41 @@ export function finishListening(): void {
     sendWhenEnded = false;
     abortListening();
     if (state.phase === 'listening') set({ phase: 'idle' });
-    void sendHeard();
+    keepHeard();
   }, 2500);
 }
 
-function sendHeard() {
+function keepHeard() {
   const text = state.transcript.trim();
+  const cb = onHeardOnce;
+  onHeardOnce = null;
   if (!text) {
     set({ error: state.error ?? "I didn't catch that. Hold the mic and speak." });
     return;
   }
-  return sendText(text);
+  set({ draft: text, transcript: '' });
+  cb?.(text);
 }
 
-// ---------------------------------------------------------------- talking to the server
+// ---------------------------------------------------------------- the draft
 
-export async function sendText(text: string): Promise<void> {
-  const clean = text.trim();
-  if (!clean) return;
-  stopSpeaking();
-  const gen = ++generation;
-  const optimistic: AssistantMessage = {
-    id: `local-${Date.now()}`,
-    role: 'user',
-    content: clean,
-    drafts: [],
-    actions: [],
-    created_at: new Date().toISOString(),
-  };
-  set({ phase: 'thinking', error: null, transcript: '', notConfigured: false, messages: [...state.messages, optimistic] });
-  const res = await sendToAssistant({ text: clean, threadId: state.threadId, context: currentContext() });
-  if (gen !== generation) return;
-  if (!res.ok) {
-    set({ phase: 'idle', error: res.message, notConfigured: res.notConfigured === true });
-    return;
-  }
-  const reply: AssistantMessage = {
-    id: res.messageId || `reply-${Date.now()}`,
-    role: 'assistant',
-    content: res.reply,
-    drafts: res.drafts,
-    actions: res.actions,
-    created_at: new Date().toISOString(),
-  };
-  set({ phase: 'idle', threadId: res.threadId, messages: [...state.messages, reply], lastReply: { text: res.reply, at: Date.now() } });
-  if (state.settings.speakReplies && res.reply) await speakText(res.reply);
+export function setDraft(draft: string): void {
+  if (draft !== state.draft) set({ draft });
 }
 
-/** Silence everything: the microphone, the voice, and any reply still on its way stays quiet. */
+/** Silence everything: the microphone and the voice. */
 export function stopAll(): void {
   sendWhenEnded = false;
+  onHeardOnce = null;
   if (endTimer) clearTimeout(endTimer);
   endTimer = null;
   abortListening();
   stopSpeaking();
-  if (state.phase === 'thinking') generation++;
   if (state.phase !== 'idle') set({ phase: 'idle' });
 }
 
-export function newConversation(): void {
-  stopAll();
-  generation++;
-  set({ threadId: null, messages: [], error: null, transcript: '', lastReply: null });
-}
-
-export async function openConversation(threadId: string): Promise<void> {
-  stopAll();
-  const gen = ++generation;
-  set({ threadId, messages: [], error: null });
-  const messages = await fetchThreadMessages(threadId);
-  if (gen === generation) set({ messages });
-}
-
 export function clearAssistantError(): void {
-  if (state.error) set({ error: null, notConfigured: false });
-}
-
-export function patchAction(id: string, patch: Partial<AssistantAction>): void {
-  set({
-    messages: state.messages.map((m) =>
-      m.actions.some((a) => a.id === id) ? { ...m, actions: m.actions.map((a) => (a.id === id ? { ...a, ...patch } : a)) } : m,
-    ),
-  });
+  if (state.error) set({ error: null });
 }
 
 /** Stops listening and speaking the moment a phone call goes live (Twilio owns the audio). */
