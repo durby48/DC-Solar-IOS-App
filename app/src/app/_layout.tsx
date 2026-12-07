@@ -29,6 +29,11 @@ import { configureNotificationHandler } from '@/lib/notifications';
 import { useSalesConfinement } from '@/lib/salesConfinement';
 import { prepareVoiceAtLaunch } from '@/lib/voice';
 
+// 2026-12-07: catch crashes from the first moment the bundle runs — not from a
+// useEffect that fires after the widget sync and voice setup (a crash in either
+// of those was never recorded). Idempotent; the effect below stays as a fallback.
+installProblemCapture();
+
 /**
  * The last line before a white screen: a JS error that no screen's own
  * boundary caught (components/ScreenErrorBoundary.tsx — record screens and

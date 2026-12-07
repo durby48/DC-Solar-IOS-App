@@ -144,6 +144,8 @@ export function reportDiagnostic(kind: DiagnosticKind, ok: boolean | null, detai
  * and cleared inside a component or hook — HANDOFF lesson 2026-11-08).
  */
 const PENDING_KEY = 'diag.pendingCrashes';
+/** Last signed-in email on this phone — only a hint for the no-session crash report. */
+const EMAIL_HINT_KEY = 'diag.lastEmail';
 const LAUNCH_KEY = 'diag.launch';
 const MAX_PENDING = 3;
 const FATAL_WAIT_MS = 1500;
@@ -183,11 +185,65 @@ function writeLaunchMarker(foreground: boolean): void {
 
 let launchMarkerInstalled = false;
 
+let preAuthSent = false;
+
+/**
+ * 2026-12-07: phones that crash BEFORE sign-in (Garrett/Harry/Tyler, iOS 27) could
+ * never report — inserts need a session. At the very start of a launch, if the last
+ * launch died (a saved fatal JS error, or it ended while on screen = native crash /
+ * memory kill), post it to the `crash-report` function with only the anon key.
+ * The signed-in flush (flushPendingCrashes) still runs later; rows from here are
+ * tagged `unverified:<email hint>` + via=crash-report, so duplicates are obvious.
+ */
+function sendPreAuthReport(prev: PreviousLaunch): void {
+  if (preAuthSent || Platform.OS === 'web') return;
+  preAuthSent = true;
+  const diedOnScreen = prev.marker?.foreground === true;
+  if (!prev.pending.length && !diedOnScreen) return;
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
+  const key = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? '';
+  if (!url || !key) return;
+  void (async () => {
+    try {
+      const hint = await AsyncStorage.getItem(EMAIL_HINT_KEY).catch(() => null);
+      const reports: { kind: string; detail: Record<string, Scalar>; app_version: string; runtime: string }[] = [];
+      for (const crash of prev.pending.slice(0, 3)) {
+        reports.push({
+          kind: 'js_error',
+          detail: { ...(crash.detail as Record<string, Scalar>), fatal: true, recovered_from: 'previous_launch', crashed_at: crash.at },
+          app_version: crash.app_version ?? '?',
+          runtime: crash.runtime ?? '?',
+        });
+      }
+      reports.push({
+        kind: 'launch_report',
+        detail: {
+          os: String(Platform.Version ?? ''),
+          prev_ended_in_foreground: diedOnScreen,
+          prev_started_at: prev.marker?.at ?? null,
+          prev_runtime: prev.marker?.runtime ?? null,
+          prev_js_crashes: prev.pending.length,
+        },
+        app_version: appVersionLabel(),
+        runtime: runtimeLabel(),
+      });
+      await fetch(`${url}/functions/v1/crash-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ email_hint: hint ?? '', platform: Platform.OS, reports }),
+      });
+    } catch {
+      // Diagnostics must never become the problem.
+    }
+  })();
+}
+
 /** Read last launch's marker first, then start this launch's — before sign-in. */
 function installLaunchMarker(): void {
   if (launchMarkerInstalled || Platform.OS === 'web') return;
   launchMarkerInstalled = true;
-  void readPreviousLaunch().then(() => {
+  void readPreviousLaunch().then((prev) => {
+    sendPreAuthReport(prev);
     writeLaunchMarker(AppState.currentState !== 'background');
     AppState.addEventListener('change', (state) => {
       if (state === 'active') writeLaunchMarker(true);
@@ -271,11 +327,20 @@ export function reportAppOpen(): void {
       void flushPendingCrashes(pending);
     });
   };
+  const rememberEmail = (email: string | undefined) => {
+    if (email && Platform.OS !== 'web') AsyncStorage.setItem(EMAIL_HINT_KEY, email.toLowerCase()).catch(() => {});
+  };
   void supabase.auth.getSession().then(({ data }) => {
-    if (data.session) send();
+    if (data.session) {
+      rememberEmail(data.session.user?.email);
+      send();
+    }
   });
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_IN') send();
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN') {
+      rememberEmail(session?.user?.email);
+      send();
+    }
   });
 }
 
