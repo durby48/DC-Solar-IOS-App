@@ -88,15 +88,32 @@ Deno.serve(async (req) => {
 
   if (action === 'retry' || action === 'retry_failed') {
     const ids = Array.isArray(body.ids) ? (body.ids as unknown[]).filter((x) => typeof x === 'number') as number[] : [];
-    let q = admin
+    if (action === 'retry' && ids.length === 0) return jsonResponse({ ok: false, error: 'ids is required.' }, 400);
+    // 2026-12-07: a target can have several failed rows, and art_queue_active_key allows
+    // only ONE queued/running row per (kind, target). Requeue just the newest failed row
+    // per target, and skip targets that are already queued/running — otherwise the whole
+    // update failed with a duplicate-key error.
+    let failedQ = admin.from('art_queue').select('id, kind, target').eq('status', 'failed').order('id', { ascending: false });
+    if (action === 'retry') failedQ = failedQ.in('id', ids);
+    const [{ data: failed, error: fErr }, { data: active, error: aErr }] = await Promise.all([
+      failedQ,
+      admin.from('art_queue').select('kind, target').in('status', ['queued', 'running']),
+    ]);
+    if (fErr || aErr) return jsonResponse({ ok: false, error: (fErr ?? aErr)!.message }, 500);
+    const busy = new Set(((active ?? []) as { kind: string; target: string }[]).map((r) => `${r.kind}:${r.target}`));
+    const pick: number[] = [];
+    for (const r of (failed ?? []) as { id: number; kind: string; target: string }[]) {
+      const k = `${r.kind}:${r.target}`;
+      if (busy.has(k)) continue;
+      busy.add(k);
+      pick.push(r.id);
+    }
+    if (pick.length === 0) return jsonResponse({ ok: true, requeued: 0 });
+    const { data, error } = await admin
       .from('art_queue')
       .update({ status: 'queued', attempts: 0, permanent: false, next_attempt_at: new Date().toISOString(), finished_at: null, updated_at: new Date().toISOString() })
-      .eq('status', 'failed');
-    if (action === 'retry') {
-      if (ids.length === 0) return jsonResponse({ ok: false, error: 'ids is required.' }, 400);
-      q = q.in('id', ids);
-    }
-    const { data, error } = await q.select('id');
+      .in('id', pick)
+      .select('id');
     if (error) return jsonResponse({ ok: false, error: error.message }, 500);
     startRun(admin, `retry:${who}`);
     return jsonResponse({ ok: true, requeued: (data ?? []).length });
