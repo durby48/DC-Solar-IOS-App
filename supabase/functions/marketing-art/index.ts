@@ -28,6 +28,8 @@
  */
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { generateImage, imageModel } from '../_shared/gemini-image.ts';
+import { recordAttempt } from '../_shared/art-jobs.ts';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +37,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const GEMINI_MODEL = 'gemini-3.1-flash-image';
+// Model: GEMINI_IMAGE_MODEL secret, default gemini-3.1-flash-image (../_shared/gemini-image.ts).
 const BUCKET = 'marketing-art';
 
 /** What every picture shares — the campaign look. */
@@ -140,18 +142,10 @@ function fail(status: number, code: string, error: string): Response {
   });
 }
 
-/** Uint8Array → base64 without blowing the stack on large images. */
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
-}
-
-function fromBase64(b64: string): Uint8Array {
-  const binary = atob(b64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-  return out;
 }
 
 /** The role claim of a JWT the gateway has already verified (verify_jwt ON). */
@@ -168,6 +162,7 @@ function jwtRole(jwt: string): string | null {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return fail(405, 'method_not_allowed', 'POST only');
+  const started = Date.now();
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -226,46 +221,36 @@ Deno.serve(async (req) => {
     }
     parts.push({ text: prompt });
 
-    // --- Gemini -----------------------------------------------------------------
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${geminiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: { imageConfig: { aspectRatio: slot.aspect } },
-        }),
-      },
-    );
-    if (!geminiRes.ok) {
-      const detail = (await geminiRes.text()).slice(0, 300);
-      return fail(502, 'gemini_error', `Gemini rejected the request (${geminiRes.status}): ${detail}`);
+    // --- Gemini (timeout, retries, finishReason/blockReason: ../_shared/gemini-image.ts) ---
+    const gem = await generateImage({
+      apiKey: geminiKey,
+      parts,
+      aspectRatio: slot.aspect,
+      deadline: started + 125_000,
+      label: `marketing key=${key}`,
+    });
+    if (!gem.ok || !gem.bytes) {
+      await recordAttempt(admin, {
+        kind: 'marketing', target: key, via: 'marketing-art', stage: gem.kind === 'timeout' ? 'timeout' : 'gemini',
+        ok: false, cause: gem.cause, gemini: gem, source: 'prompt', caller: who,
+      });
+      return fail(gem.kind === 'timeout' ? 504 : 502, 'gemini_error', gem.cause);
     }
-    const gemini = (await geminiRes.json()) as {
-      candidates?: { content?: { parts?: Record<string, unknown>[] } }[];
-    };
-    let artB64: string | undefined;
-    let artMime = 'image/png';
-    for (const part of gemini.candidates?.[0]?.content?.parts ?? []) {
-      const inline = (part.inline_data ?? part.inlineData) as
-        | { data?: string; mime_type?: string; mimeType?: string }
-        | undefined;
-      if (inline?.data) {
-        artB64 = inline.data;
-        artMime = inline.mime_type ?? inline.mimeType ?? 'image/png';
-        break;
-      }
-    }
-    if (!artB64) return fail(502, 'gemini_error', `Gemini returned no image for ${key}.`);
+    const artMime = gem.mime ?? 'image/png';
 
     // --- store ------------------------------------------------------------------
     const ext = artMime.includes('webp') ? 'webp' : artMime.includes('jpeg') ? 'jpg' : 'png';
     const path = `${key}-${Date.now()}.${ext}`;
     const { error: upErr } = await admin.storage
       .from(BUCKET)
-      .upload(path, fromBase64(artB64), { contentType: artMime, upsert: false, cacheControl: '31536000' });
-    if (upErr) return fail(500, 'upload_failed', `Could not save the picture: ${upErr.message}`);
+      .upload(path, gem.bytes, { contentType: artMime, upsert: false, cacheControl: '31536000' });
+    if (upErr) {
+      await recordAttempt(admin, {
+        kind: 'marketing', target: key, via: 'marketing-art', stage: 'storage', ok: false,
+        cause: `Could not save the picture to storage: ${upErr.message}`, gemini: gem, caller: who,
+      });
+      return fail(500, 'upload_failed', `Could not save the picture: ${upErr.message}`);
+    }
 
     const { error: rowErr } = await admin.from('marketing_art').upsert({
       key,
@@ -275,6 +260,10 @@ Deno.serve(async (req) => {
       updated_by: who,
     });
     if (rowErr) return fail(500, 'server_error', `Picture saved but not recorded: ${rowErr.message}`);
+    await recordAttempt(admin, {
+      kind: 'marketing', target: key, via: 'marketing-art', stage: 'done', ok: true,
+      cause: `Drawn with ${imageModel()}.`, gemini: gem, source: 'prompt', caller: who,
+    });
     // Old files are KEPT: the Stripe products (Solar Shield tiers) link to them
     // as their images, and a deleted file would break that picture.
 

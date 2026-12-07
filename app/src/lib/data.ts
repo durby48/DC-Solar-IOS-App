@@ -277,7 +277,7 @@ export type UploadPhotoResult =
  * Upload one picked image to the private `job-photos` bucket and record it
  * in `job_photos`. Never throws.
  *
- * The file is compressed to 1920px/JPEG first (`lib/images.ts`). Job photos
+ * The file is compressed to a 2048 px long edge / JPEG first (`lib/images.ts`). Job photos
  * are the highest-volume upload in the app — a crew documents a roof from
  * eight angles at a time — and they are only ever viewed as a grid thumbnail
  * or in the lightbox, neither of which can show 4 000 px. Compression never
@@ -288,10 +288,16 @@ export async function uploadJobPhoto(params: {
   uri: string;
   fileName?: string | null;
   contentType?: string | null;
+  /** The picker's pixel size, when known — lets compression decode once. */
+  width?: number | null;
+  height?: number | null;
 }): Promise<UploadPhotoResult> {
   const { jobId } = params;
   try {
-    const compressed = await compressForUpload(params.uri);
+    const compressed = await compressForUpload(params.uri, {
+      sourceWidth: params.width,
+      sourceHeight: params.height,
+    });
     const uri = compressed.uri;
 
     // Reading the picked file and pushing it to storage can both hit

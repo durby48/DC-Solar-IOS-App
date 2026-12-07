@@ -317,6 +317,14 @@ export default function CardCatalogScreen() {
               onPress={() => setSheet('draft')}
               style={styles.forgeButton}
             />
+            <Button
+              label="Art queue"
+              icon="color-wand-outline"
+              variant="secondary"
+              size="sm"
+              onPress={() => router.push('/cards/art-queue')}
+              style={styles.forgeButton}
+            />
           </View>
         </View>
 
@@ -472,11 +480,13 @@ const styles = StyleSheet.create({
   },
   forgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
     paddingBottom: spacing.sm,
   },
   forgeButton: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 150,
   },
   listWrap: {
     flex: 1,
@@ -499,3 +509,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
 });
+
+// A render error replaces only this screen; the header / tab bar stay (2026-12-07).
+export { ScreenErrorBoundary as ErrorBoundary } from '@/components/ScreenErrorBoundary';

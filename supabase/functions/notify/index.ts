@@ -481,6 +481,21 @@ declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | unde
 
 async function handle(payload: Record<string, unknown>, secret: string): Promise<Response> {
 
+  // Artwork queue (2026-12-07): `art_tick()` inserts an `art_ticks` row each
+  // minute there is work; forward to art-worker with this function's own
+  // NOTIFY_SECRET (art-worker answers 202 at once and works in the background).
+  if (payload.table === 'art_ticks' && payload.type === 'INSERT') {
+    const url = Deno.env.get('SUPABASE_URL');
+    if (!url) return json(500, { error: 'no SUPABASE_URL' });
+    const res = await fetch(`${url}/functions/v1/art-worker`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-notify-secret': secret },
+      body: '{"action":"run","source":"cron"}',
+      signal: AbortSignal.timeout(20_000),
+    }).catch(() => null);
+    return json(200, { artWorker: res?.status ?? 'failed' });
+  }
+
   // Cron (2026-11-08): a `notify_ticks` row every 5 minutes, delivered by
   // the ordinary notify_webhook() trigger — so the notify secret lives only
   // where it already did. 'reminders' runs here; 'email_watch' calls

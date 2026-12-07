@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { JobPhotoExport } from '@/components/JobPhotoExport';
 import { MediaLightbox, type LightboxItem } from '@/components/MediaLightbox';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
 import {
@@ -173,6 +174,8 @@ export function JobPhotos({ jobId }: { jobId: string }) {
         uri: asset.uri,
         fileName: asset.fileName ?? null,
         contentType: asset.mimeType ?? 'image/jpeg',
+        width: asset.width,
+        height: asset.height,
       });
       if (result.ok) {
         uploadedCount += 1;
@@ -215,9 +218,14 @@ export function JobPhotos({ jobId }: { jobId: string }) {
   const pickFromLibrary = async () => {
     setStatus(null);
     try {
+      // 2026-12-07: batch capped at 20 so nobody queues a hundred full-size
+      // files; lib/images.ts shrinks each one, one at a time. Quality stays
+      // below 1 so iOS hands over JPEG, not HEIC (a failed shrink would
+      // otherwise upload HEIC that the web app cannot show).
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
+        selectionLimit: 20,
         quality: 0.7,
       });
       if (result.canceled || !result.assets?.length) return;
@@ -238,6 +246,9 @@ export function JobPhotos({ jobId }: { jobId: string }) {
   return (
     <>
       <Text style={styles.sectionTitle}>Photos</Text>
+      {signedIn && photosState === 'ok' ? (
+        <JobPhotoExport jobId={jobId} photoCount={photos.length} />
+      ) : null}
       {photosState === 'loading' ? (
         <View style={styles.placeholderCard}>
           <ActivityIndicator color={colors.ocean} />

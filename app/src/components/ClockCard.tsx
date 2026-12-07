@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   Platform,
   ScrollView,
   StyleSheet,
@@ -105,7 +106,18 @@ export function ClockCard({ style }: { style?: StyleProp<ViewStyle> }) {
   const [clockedInAt, setClockedInAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [todayEntries, setTodayEntries] = useState<ScheduleEntry[]>([]);
+  const [scheduleEntries, setScheduleEntries] = useState<ScheduleEntry[]>([]);
+  // "Today" is STATE (2026-12-07, same fix as the calendar tab 2026-11-08):
+  // `const today = todayISO()` in render was cached by React Compiler at
+  // first mount, so the next morning the picker still offered yesterday's
+  // jobs. Re-read on every focus and whenever the app comes to the front.
+  const [today, setToday] = useState(todayISO);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setToday(todayISO());
+    });
+    return () => sub.remove();
+  }, []);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const [openEntry, setOpenEntry] = useState<TimeEntry | null>(null);
   /**
@@ -167,13 +179,12 @@ export function ClockCard({ style }: { style?: StyleProp<ViewStyle> }) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      setToday(todayISO());
       fetchJobs().then(({ jobs: fetched }) => {
         if (!cancelled) setJobs(fetched);
       });
       fetchScheduleEntries().then(({ entries }) => {
-        if (cancelled) return;
-        const today = todayISO();
-        setTodayEntries(entries.filter((e) => e.work_date === today));
+        if (!cancelled) setScheduleEntries(entries);
       });
       return () => {
         cancelled = true;
@@ -220,11 +231,11 @@ export function ClockCard({ style }: { style?: StyleProp<ViewStyle> }) {
    * first, then the legacy single-date jobs), followed by the office job.
    * `officeJob` is null when the internal row is not in the fetch.
    */
-  const today = todayISO();
   const { todayJobs, officeJob } = useMemo(() => {
     const seen = new Set<string>();
     const todays: Job[] = [];
-    for (const entry of todayEntries) {
+    for (const entry of scheduleEntries) {
+      if (entry.work_date !== today) continue;
       const job = entry.job;
       if (isInternal(job) || seen.has(job.id)) continue;
       seen.add(job.id);
@@ -236,7 +247,7 @@ export function ClockCard({ style }: { style?: StyleProp<ViewStyle> }) {
       todays.push(job);
     }
     return { todayJobs: todays, officeJob: jobs.find(isInternal) ?? null };
-  }, [jobs, todayEntries, today]);
+  }, [jobs, scheduleEntries, today]);
 
   /** Every id the picker offers; `null` only when "No job" is standing in. */
   const pickerIds = useMemo(() => {

@@ -144,8 +144,8 @@ export type UploadReceiptPhotoResult =
  * Upload a receipt photo to the private `receipts` bucket at
  * `<email-localpart>/<timestamp>-<name>.jpg`.
  *
- * Compressed to 1920px first. A receipt is photographed to be READ, so the
- * long edge matters more than the file size — 1920 keeps the total on a
+ * Compressed to a 2048 px long edge first. A receipt is photographed to be READ, so the
+ * long edge matters more than the file size — 2048 keeps the total on a
  * printed receipt legible when zoomed while turning a 6 MB camera JPEG into
  * a few hundred kilobytes. Crews file these from driveways on cell data, and
  * that difference is the difference between "sent" and "still uploading".
@@ -155,9 +155,15 @@ export async function uploadReceiptPhoto(params: {
   uri: string;
   fileName?: string | null;
   contentType?: string | null;
+  /** The picker's pixel size, when known — lets compression decode once. */
+  width?: number | null;
+  height?: number | null;
 }): Promise<UploadReceiptPhotoResult> {
   try {
-    const compressed = await compressForUpload(params.uri);
+    const compressed = await compressForUpload(params.uri, {
+      sourceWidth: params.width,
+      sourceHeight: params.height,
+    });
     const response = await fetch(compressed.uri);
     const body = await response.arrayBuffer();
 

@@ -20,6 +20,14 @@
  *               `saveCard`, because a card is published artwork and a human
  *               should read it before it is in someone's pack.
  *   examples  — the keyword glossary + three real cards, for the prompt helper.
+ *   refresh_cards (2026-12-07) — recompute every job card's stats from the
+ *               CURRENT job record and update the card IN PLACE (version + 1,
+ *               a snapshot in card_history first). Never deletes or recreates
+ *               a card — owned copies point at the id. Also syncs jobs that
+ *               have no card yet, and can queue card art (art_queue; each
+ *               card waits for its job's house art). Words: forged cards are
+ *               rewritten; printed (imported) cards keep their hand-written
+ *               words unless rewriteText: 'all'. 'secret' cards are never touched.
  *
  * THE STATS ARE NOT ASKED FOR. The model writes title/ability/flavor/art
  * prompt; panels, kW, difficulty, reward and rarity are computed from the job
@@ -42,11 +50,12 @@
  * API_KEY_SERVICE_BLOCKED; see the property-art header for that whole story).
  *
  * Cost: text generation on gemini-3.6-flash is fractions of a cent per card.
- * The expensive half is `generateArt`, which is ~4¢ a card through card-art,
- * and is therefore OFF unless asked for.
+ * The expensive half is art (~4¢ a card). `generateArt` / `queueArt` only
+ * QUEUE it (art_queue → art-worker); nothing is drawn inside this request.
  */
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { authorizeCaller } from '../_shared/art-jobs.ts';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -74,12 +83,11 @@ const SYNC_LIMIT = 25;
 const DEFAULT_MODULE_WATTS = 400;
 /** Gemini calls in flight at once. 25 sequential calls outruns the wall clock. */
 const CONCURRENCY = 4;
-/**
- * How long the optional artwork step may run before it gives up and reports
- * the rest as 'skipped'. Image generation is 10-20s a card; the cards are
- * already saved by then, so running out of time costs nothing but pictures.
- */
-const ART_BUDGET_MS = 90_000;
+// 2026-12-07: no artwork is drawn inside this function any more. The old
+// inline step (90 s budget on top of up to 25 text calls) could overrun the
+// 150 s wall clock and get the whole request killed. Card art is now put on
+// public.art_queue and drawn by the art-worker function, after that job's house
+// art is ready.
 
 const CARD_TYPES = ['job', 'crew', 'tool', 'event', 'special'] as const;
 const RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'secret'] as const;
@@ -886,23 +894,10 @@ Deno.serve(async (req) => {
     }
     const admin = createClient(supabaseUrl, serviceKey);
 
-    // --- caller must be a company admin ------------------------------------
-    const authHeader = req.headers.get('Authorization') ?? '';
-    const jwt = authHeader.replace(/^Bearer\s+/i, '');
-    if (!jwt) return fail(401, 'unauthorized', 'Missing Authorization header.');
-    const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
-    const email = userData?.user?.email?.toLowerCase();
-    if (userErr || !email) return fail(401, 'unauthorized', 'Not signed in.');
-    const { data: employee } = await admin
-      .from('employees')
-      .select('is_developer, role')
-      .eq('email', email)
-      .maybeSingle();
-    // A developer (2026-10-08, employees.is_developer) may do anything an owner may.
-    const role = (employee as { is_developer?: boolean } | null)?.is_developer
-      ? 'owner'
-      : (employee as { role?: string } | null)?.role;
-    if (role !== 'owner' && role !== 'operator') return fail(403, 'forbidden', 'Admins only.');
+    // --- caller must be a company admin (or the service role) ---------------
+    const caller = await authorizeCaller(req, admin, true);
+    if (!caller.ok) return fail(caller.status, caller.code, caller.cause);
+    const email = caller.who;
 
     // --- input --------------------------------------------------------------
     let body: Record<string, unknown>;
@@ -913,7 +908,7 @@ Deno.serve(async (req) => {
     }
     const action = typeof body.action === 'string' ? body.action.trim() : '';
     if (!action) {
-      return fail(400, 'bad_request', 'action is required: sync_jobs, draft or examples.');
+      return fail(400, 'bad_request', 'action is required: sync_jobs, refresh_cards, draft or examples.');
     }
 
     // --- the printed set, used as few-shot examples everywhere ---------------
@@ -1166,30 +1161,17 @@ Deno.serve(async (req) => {
         });
       }
 
-      // --- optional artwork, best effort ------------------------------------
-      // The cards are already committed above, so this can be abandoned at any
-      // point without losing anything: an image takes 10-20 seconds and 25 of
-      // them do not fit in one request. Whatever the deadline cuts off comes
-      // back 'skipped', and card-art redraws it on demand from the card screen.
-      const artResults = new Map<string, 'ready' | 'skipped' | 'failed'>();
+      // --- optional artwork: queued, never drawn inline (2026-12-07) --------
+      const artResults = new Map<string, 'queued' | 'skipped'>();
       if (generateArt && created.length > 0) {
-        const deadline = Date.now() + ART_BUDGET_MS;
-        await pooled(created, 2, async (card) => {
-          if (Date.now() > deadline) return;
-          try {
-            const res = await fetch(`${supabaseUrl}/functions/v1/card-art`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: authHeader,
-              },
-              body: JSON.stringify({ cardId: card.id }),
-            });
-            artResults.set(card.id as string, res.ok ? 'ready' : 'failed');
-          } catch {
-            artResults.set(card.id as string, 'failed');
-          }
-        });
+        for (const card of created) {
+          const { error: qErr } = await admin.rpc('art_enqueue', {
+            p_kind: 'card', p_target: card.id, p_job_id: card.job_id, p_force: true,
+            p_batch: 'sync', p_by: email, p_priority: 6,
+          });
+          artResults.set(card.id as string, qErr ? 'skipped' : 'queued');
+        }
+        await kickArtWorker();
       }
 
       return ok({
@@ -1198,6 +1180,7 @@ Deno.serve(async (req) => {
           title: c.title,
           rarity: c.rarity,
           job_number: c.job_number,
+          // 'queued' reads as 'skipped' to an older app build (isForgeArtStatus).
           art: artResults.get(c.id as string) ?? 'skipped',
         })),
         skipped,
@@ -1207,7 +1190,139 @@ Deno.serve(async (req) => {
       });
     }
 
-    return fail(400, 'bad_request', `Unknown action "${action}". Use sync_jobs, draft or examples.`);
+    // ======================================================================
+    // refresh_cards — stats from current job data, updated in place
+    // ======================================================================
+    if (action === 'refresh_cards') {
+      const dryRun = body.dryRun === true;
+      const rewriteText = body.rewriteText === 'all' || body.rewriteText === 'none' ? body.rewriteText : 'auto';
+      const queueArt = body.queueArt === true;
+      const batch = typeof body.batch === 'string' ? body.batch.slice(0, 60) : 'refresh';
+      const only = Array.isArray(body.cardIds) ? new Set((body.cardIds as unknown[]).map(String)) : null;
+      const limit = Math.max(1, Math.min(60, Number(body.limit ?? 60) || 60));
+      const offset = Math.max(0, Number(body.offset ?? 0) || 0);
+
+      const { data: jobRows, error: jobErr } = await admin
+        .from('jobs')
+        .select('id, job_number, address, stage, job_type, module_count, module_watts, has_critter_guard, critter_guard_panels, completed_on, is_internal')
+        .eq('company', COMPANY);
+      if (jobErr) return fail(500, 'server_error', `Could not read the job board: ${jobErr.message}`);
+      const jobs = (jobRows ?? []) as (JobRow & { is_internal: boolean | null })[];
+      const byId = new Map(jobs.map((j) => [j.id, j]));
+
+      const { data: cardRows, error: cardErr } = await admin
+        .from('cards')
+        .select('*')
+        .eq('company', COMPANY)
+        .eq('card_type', 'job')
+        .is('archived_at', null)
+        .order('sort_order', { ascending: true });
+      if (cardErr) return fail(500, 'server_error', `Could not read the card catalog: ${cardErr.message}`);
+      const allJobCards = (cardRows ?? []) as Record<string, unknown>[];
+      const scope = allJobCards.filter((c) => !only || only.has(c.id as string));
+      const page = scope.slice(offset, offset + limit);
+
+      const examples = pickExamples(allCards, 8, 'job');
+      const STAT_KEYS = ['location', 'service_type', 'panels', 'kw_dc', 'annual_kwh', 'difficulty', 'reward_kw', 'rarity'] as const;
+      const results: Record<string, unknown>[] = [];
+
+      await pooled(page, CONCURRENCY, async (card) => {
+        const id = card.id as string;
+        if (card.rarity === 'secret') {
+          results.push({ id, result: 'skipped', reason: 'secret card — a human decision, never auto-edited' });
+          return;
+        }
+        // Linked by job_id ONLY. A card whose job was deleted keeps its printed
+        // stats: job numbers have been reused (DC-26007/22/24/25 are new jobs
+        // now), and matching by number would rewrite a printed card from a
+        // stranger's roof.
+        const job = card.job_id ? byId.get(card.job_id as string) : undefined;
+        if (!job) {
+          results.push({ id, result: 'skipped', reason: card.job_id ? 'its job record was deleted; the card outlives it' : 'not linked to a job record (printed card whose job was deleted)' });
+          return;
+        }
+        const stats = statsForJob(job);
+        const patch: Record<string, unknown> = {};
+        const changed: string[] = [];
+        for (const k of STAT_KEYS) {
+          const next = (stats as unknown as Record<string, unknown>)[k] ?? null;
+          const cur = card[k] ?? null;
+          const same = cur === null || next === null ? cur === next : Number.isFinite(Number(cur)) && typeof next === 'number' ? Number(cur) === next : String(cur) === String(next);
+          if (!same) {
+            patch[k] = next;
+            changed.push(k);
+          }
+        }
+        const printed = card.created_by === 'import:dc-solar-tcg';
+        const wantText = rewriteText === 'all' || (rewriteText === 'auto' && !printed);
+        let textError: string | null = null;
+        if (wantText) {
+          try {
+            const raw = await askGemini(geminiKey, buildJobPrompt(job, stats, examples));
+            const title = clip(raw.title, 37);
+            if (title) {
+              patch.title = title;
+              patch.ability = clip(raw.ability, 256);
+              patch.flavor = clip(raw.flavor, 96);
+              patch.art_prompt = clip(raw.artPrompt, 449) ?? card.art_prompt;
+              changed.push('text');
+            }
+          } catch (e) {
+            textError = e instanceof Error ? e.message : String(e);
+          }
+        }
+        if (changed.length === 0) {
+          results.push({ id, result: 'unchanged', textError });
+        } else if (dryRun) {
+          results.push({ id, result: 'would_update', changed, patch, textError });
+        } else {
+          await admin.from('card_history').insert({ card_id: id, version: card.version ?? 1, snapshot: card, reason: `refresh_cards ${batch}` });
+          const version = (Number(card.version) || 1) + 1;
+          const { error: upErr } = await admin
+            .from('cards')
+            .update({ ...patch, version, updated_at: new Date().toISOString() })
+            .eq('id', id);
+          results.push(upErr ? { id, result: 'failed', reason: upErr.message } : { id, result: 'updated', changed, version, textError });
+        }
+      });
+
+      // Jobs that still have no card at all.
+      const carded = new Set(allJobCards.map((c) => c.job_id).filter(Boolean) as string[]);
+      const cardedNumbers = new Set(allJobCards.map((c) => String(c.job_number ?? '').trim().toUpperCase()).filter(Boolean));
+      const missing = jobs.filter((j) => !j.is_internal && !carded.has(j.id) && !(j.job_number && cardedNumbers.has(j.job_number.trim().toUpperCase())));
+
+      let queued = 0;
+      if (queueArt && !dryRun) {
+        for (const card of page) {
+          if (card.rarity === 'secret') continue;
+          const { error: qErr } = await admin.rpc('art_enqueue', {
+            p_kind: 'card', p_target: card.id, p_job_id: card.job_id ?? null, p_force: true,
+            p_batch: batch, p_by: email, p_priority: 6,
+          });
+          if (!qErr) queued++;
+        }
+        if (queued > 0) await kickArtWorker();
+      }
+
+      return ok({
+        dryRun,
+        results,
+        counts: {
+          scope: scope.length,
+          page: page.length,
+          updated: results.filter((r) => r.result === 'updated' || r.result === 'would_update').length,
+          unchanged: results.filter((r) => r.result === 'unchanged').length,
+          skipped: results.filter((r) => r.result === 'skipped').length,
+          failed: results.filter((r) => r.result === 'failed').length,
+          artQueued: queued,
+          jobsWithoutCard: missing.length,
+        },
+        more: offset + limit < scope.length,
+        nextOffset: offset + limit,
+      });
+    }
+
+    return fail(400, 'bad_request', `Unknown action "${action}". Use sync_jobs, refresh_cards, draft or examples.`);
   } catch (e) {
     return fail(500, 'server_error', e instanceof Error ? e.message : 'card-forge failed.');
   }
@@ -1378,4 +1493,17 @@ function strip(c: ExampleCard): ExampleCard {
     flavor: c.flavor,
     art_prompt: c.art_prompt,
   };
+}
+
+/** Start an art-worker run now instead of waiting for the next cron minute. */
+async function kickArtWorker(): Promise<void> {
+  const secret = Deno.env.get('NOTIFY_SECRET');
+  const url = Deno.env.get('SUPABASE_URL');
+  if (!secret || !url) return;
+  await fetch(`${url}/functions/v1/art-worker`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-notify-secret': secret },
+    body: '{"action":"run","source":"card-forge"}',
+    signal: AbortSignal.timeout(8_000),
+  }).catch(() => undefined);
 }

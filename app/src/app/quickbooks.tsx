@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, View } from 'react-native';
 
+import { QboSyncCard } from '@/components/QboSyncCard';
 import { AppText, Button, Card, Screen } from '@/components/ui';
 import { colors, hubColors, spacing } from '@/constants/theme';
 import { useAdminOnlyScreen } from '@/lib/adminGate';
@@ -190,6 +191,8 @@ export default function QuickBooksScreen() {
           />
         )}
       </Card>
+
+      {connected ? <QboSyncCard /> : null}
 
       <AppText variant="caption" color={colors.textMuted} style={styles.footnote}>
         You approve the connection on Intuit's own page. The QuickBooks login is kept on the server only — it never

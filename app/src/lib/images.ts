@@ -8,7 +8,7 @@
  * `expo-image-manipulator` — and a modern phone camera produces 4 000 px,
  * 4–8 MB JPEGs. A crew member photographing eight receipts on a driveway LTE
  * connection was uploading roughly fifty megabytes to render four thumbnails.
- * At 1920 px / q0.75 the same eight are about three.
+ * At 2048 px long edge (was 1920 px wide) / q0.75 the same eight are about three.
  *
  * SDK 57'S OBJECT API, NOT `manipulateAsync`. `ImageManipulator.manipulate()`
  * opens a context, `renderAsync()` resolves to an `ImageRef` THAT KNOWS ITS
@@ -36,8 +36,11 @@
 
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-/** The default long edge. 1920 fills a Retina phone screen with room to spare. */
-export const DEFAULT_MAX_WIDTH = 1920;
+/**
+ * The default long edge. 2048 fills a Retina phone or iPad screen and keeps a
+ * decoded bitmap near 16 MB (a 12 MP camera frame is ~48 MB).
+ */
+export const DEFAULT_MAX_WIDTH = 2048;
 /** JPEG quality. 0.75 is where artefacts stop being visible on a photograph. */
 export const DEFAULT_QUALITY = 0.75;
 
@@ -52,10 +55,17 @@ export interface CompressedImage {
 }
 
 export interface CompressOptions {
-  /** Shrink only if the image is WIDER than this. Default 1920. */
+  /** Shrink only if the image's LONG EDGE is bigger than this. Default 2048. */
   maxWidth?: number;
   /** JPEG quality, 0–1. Default 0.75. */
   quality?: number;
+  /**
+   * The source's pixel size when already known (the picker's asset.width /
+   * asset.height). With it the resize is scheduled before the first render,
+   * so the full-size picture is decoded once and never handed back to JS.
+   */
+  sourceWidth?: number | null;
+  sourceHeight?: number | null;
 }
 
 /**
@@ -74,31 +84,77 @@ function available(): boolean {
   }
 }
 
+/** Free a native context / image now instead of whenever GC gets to it. */
+function release(object: unknown): void {
+  try {
+    (object as { release?: () => void } | null)?.release?.();
+  } catch {
+    // already released, or a platform without release()
+  }
+}
+
+/** The resize that brings the long edge down to `max`, or null when it already fits. */
+function fitLongEdge(width: number, height: number, max: number): { width: number } | { height: number } | null {
+  if (!(width > 0) || !(height > 0)) return null;
+  if (Math.max(width, height) <= max) return null;
+  return width >= height ? { width: max } : { height: max };
+}
+
 /**
- * Shrink a picked image toward `maxWidth` and re-encode it as JPEG.
+ * Shrink a picked image so its long edge is at most `maxWidth` and
+ * re-encode it as JPEG.
+ *
+ * Memory (2026-12-07 crash fix): with the picker's size passed in, ONE
+ * render does decode + resize; without it the first render only measures,
+ * that full-size ref is released before the resized render, and both the
+ * context and the final ref are released as soon as the file is saved — a
+ * crew member picking twenty roof photos used to stack full-size bitmaps.
  *
  * Returns the original uri unchanged on any failure — see the module
- * docstring. The height is scaled to preserve the aspect ratio; passing only
- * a width to `resize()` is what makes the manipulator work the other side out.
+ * docstring.
  */
 export async function compressForUpload(
   uri: string,
   options: CompressOptions = {},
 ): Promise<CompressedImage> {
-  const maxWidth = Math.max(1, Math.round(options.maxWidth ?? DEFAULT_MAX_WIDTH));
+  const maxEdge = Math.max(1, Math.round(options.maxWidth ?? DEFAULT_MAX_WIDTH));
   const quality = Math.min(1, Math.max(0.1, options.quality ?? DEFAULT_QUALITY));
   const original: CompressedImage = { uri, width: null, height: null, compressed: false };
 
   if (!uri || !available()) return original;
 
+  let context: ReturnType<typeof ImageManipulator.manipulate> | null = null;
+  let rendered: Awaited<ReturnType<ReturnType<typeof ImageManipulator.manipulate>['renderAsync']>> | null = null;
   try {
-    const context = ImageManipulator.manipulate(uri);
-    let rendered = await context.renderAsync();
+    context = ImageManipulator.manipulate(uri);
+    const knownW = Number(options.sourceWidth ?? 0);
+    const knownH = Number(options.sourceHeight ?? 0);
 
-    // Only shrink. Upscaling a small photo costs bytes and buys nothing.
-    if (rendered.width > maxWidth) {
-      context.resize({ width: maxWidth });
+    if (knownW > 0 && knownH > 0) {
+      // Size known: schedule the resize first, render once.
+      const resize = fitLongEdge(knownW, knownH, maxEdge);
+      if (resize) context.resize(resize);
       rendered = await context.renderAsync();
+      // The picker's size can disagree with the decoded orientation; never
+      // ship something over the cap because of it.
+      const again = fitLongEdge(rendered.width, rendered.height, maxEdge);
+      if (again) {
+        release(rendered);
+        rendered = null;
+        context.resize(again);
+        rendered = await context.renderAsync();
+      }
+    } else {
+      // Size unknown: measure, then shrink only if needed (upscaling a small
+      // photo costs bytes and buys nothing).
+      rendered = await context.renderAsync();
+      const resize = fitLongEdge(rendered.width, rendered.height, maxEdge);
+      if (resize) {
+        release(rendered);
+        rendered = null;
+        context.resize(resize);
+        rendered = await context.renderAsync();
+      }
     }
 
     const saved = await rendered.saveAsync({ compress: quality, format: SaveFormat.JPEG });
@@ -113,5 +169,8 @@ export async function compressForUpload(
     // A device that can't run the manipulator uploads the original file:
     // worse for the data plan, completely fine for the photo.
     return original;
+  } finally {
+    release(rendered);
+    release(context);
   }
 }

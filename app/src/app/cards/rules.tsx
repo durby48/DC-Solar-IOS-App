@@ -442,3 +442,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
 });
+
+// A render error replaces only this screen; the header / tab bar stay (2026-12-07).
+export { ScreenErrorBoundary as ErrorBoundary } from '@/components/ScreenErrorBoundary';

@@ -422,3 +422,20 @@ de-duplication work.
   mirrored *to* Dropbox). Never upload to the library prefixes from a client.
 - **`DROPBOX_SYNC_SECRET`** — edge-function secret, embedded in
   `dropbox_sync_post()` and the daily cron body (see *Rotating* above).
+
+---
+
+## Job folder share links (2026-12-07)
+
+The job screen's Photos section has a **Dropbox folder** button (`job-photos-export`
+edge function, `action: 'dropbox_link'`). It needs the Dropbox app scopes
+**`sharing.read` + `sharing.write`**, which the app does NOT have yet (checked
+2026-12-07: `missing_scope` / `required_scope: sharing.read`). Until they are added
+the button copies `https://www.dropbox.com/home/<folder path>`, which opens only
+for someone signed in to the DC Solar Dropbox account.
+
+To get real share links: Dropbox App Console → Permissions → tick `sharing.read`
+and `sharing.write` → **Submit**, then mint a new refresh token exactly as in
+steps A–B above (a token's scopes are frozen when issued) and store it in
+`integration_secrets`. No code change: the next tap creates the link (anyone with
+the link, view only) and caches it in `dropbox_job_folders.shared_url`.

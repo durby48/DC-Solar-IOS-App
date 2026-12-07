@@ -202,8 +202,9 @@ function forgedStats(card: ForgedCard): string[] {
   return out;
 }
 
-const ART_NOTE: Record<'ready' | 'skipped' | 'failed', { icon: 'image' | 'remove-circle-outline' | 'warning'; label: string; color: string }> = {
+const ART_NOTE: Record<'ready' | 'skipped' | 'failed' | 'queued', { icon: 'image' | 'remove-circle-outline' | 'warning' | 'time-outline'; label: string; color: string }> = {
   ready: { icon: 'image', label: 'Art drawn', color: colors.mintDeep },
+  queued: { icon: 'time-outline', label: 'Art queued', color: colors.textSecondary },
   skipped: { icon: 'remove-circle-outline', label: 'No art', color: colors.textMuted },
   failed: { icon: 'warning', label: 'Art failed', color: colors.amberDeep },
 };
@@ -466,8 +467,8 @@ export function SyncJobsSheet({
         <View style={styles.toggleText}>
           <AppText variant="bodyStrong">Also generate artwork</AppText>
           <AppText variant="caption" color={colors.textMuted}>
-            About 4¢ per card, drawn by Gemini. Off by default — you can add art card by card in
-            the editor later.
+            About 4¢ per card, drawn by Gemini in the background after each job&apos;s house picture
+            (Card catalog → Art queue shows progress and any failure&apos;s cause).
           </AppText>
         </View>
         <Switch
@@ -489,7 +490,7 @@ export function SyncJobsSheet({
         <BusyNote
           label={
             generateArt
-              ? 'Writing the cards and drawing them — this can take 10–40 seconds a card'
+              ? 'Writing the cards (their art is queued and drawn in the background)'
               : 'Writing the cards'
           }
           since={startedAt}

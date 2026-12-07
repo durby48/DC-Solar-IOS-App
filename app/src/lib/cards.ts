@@ -31,7 +31,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
-import { readFunctionError } from '@/lib/artwork';
+import { describeInvokeError, readFunctionError } from '@/lib/artwork';
 import { supabase } from '@/lib/supabase';
 
 const COMPANY = 'dc-solar';
@@ -1120,6 +1120,8 @@ export async function regenerateCardArt(
   try {
     const { data, error } = await supabase.functions.invoke('card-art', {
       body: { cardId, force },
+      // The server gives up at ~125 s; never hang the screen past that.
+      timeout: 150_000,
     });
 
     if (error) {
@@ -1139,7 +1141,7 @@ export async function regenerateCardArt(
       if (status === 401) {
         return { ok: false, message: detail ?? 'Sign in again and try that once more.' };
       }
-      return { ok: false, message: detail ?? error.message ?? 'Card art generation failed.' };
+      return { ok: false, message: detail ?? (await describeInvokeError(error, 'Card art generation failed.')) };
     }
 
     const result = data as
@@ -1196,10 +1198,12 @@ function functionStatus(error: unknown): number | null {
 // twenty-five cards at four cents each is a dollar of Devon's Gemini key.
 
 /** How the art turned out for one freshly forged card. */
-export type ForgeArtStatus = 'ready' | 'skipped' | 'failed';
+// 2026-12-07: card-forge no longer draws art inline; it QUEUES it (art_queue →
+// art-worker, after the job's house picture), so a new sync reports 'queued'.
+export type ForgeArtStatus = 'ready' | 'skipped' | 'failed' | 'queued';
 
 export function isForgeArtStatus(value: unknown): value is ForgeArtStatus {
-  return value === 'ready' || value === 'skipped' || value === 'failed';
+  return value === 'ready' || value === 'skipped' || value === 'failed' || value === 'queued';
 }
 
 /**
@@ -1376,7 +1380,7 @@ async function forgeFailure(error: unknown): Promise<{
   return {
     ok: false,
     code: 'unavailable',
-    message: detail ?? (error as { message?: string })?.message ?? 'The card forge is unavailable.',
+    message: detail ?? (await describeInvokeError(error, 'The card forge is unavailable.')),
   };
 }
 
@@ -1474,6 +1478,7 @@ export async function syncJobsToCards(
   const dryRun = options.dryRun ?? false;
   try {
     const { data, error } = await supabase.functions.invoke('card-forge', {
+      timeout: 150_000,
       body: {
         action: 'sync_jobs',
         dryRun,
@@ -1527,6 +1532,7 @@ export async function draftCard(input: {
   }
   try {
     const { data, error } = await supabase.functions.invoke('card-forge', {
+      timeout: 150_000,
       body: {
         action: 'draft',
         prompt,
@@ -1577,6 +1583,7 @@ export async function fetchForgeExamples(): Promise<ForgeExamplesResult> {
   }
   try {
     const { data, error } = await supabase.functions.invoke('card-forge', {
+      timeout: 150_000,
       body: { action: 'examples' },
     });
     if (error) return await forgeFailure(error);

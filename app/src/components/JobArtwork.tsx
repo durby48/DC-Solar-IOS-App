@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { PropertyArt } from '@/components/PropertyArt';
@@ -9,6 +9,7 @@ import {
   fetchArtworkUrl,
   fetchJobArtwork,
   generateArtwork,
+  isArtworkWorking,
   type JobArtwork as ArtworkRow,
 } from '@/lib/artwork';
 import { fetchJobPhotos, getPhotoUrl, type JobPhoto } from '@/lib/data';
@@ -42,16 +43,50 @@ export function JobArtwork({ job }: { job: Job }) {
     null,
   );
 
+  /** True from a Generate press until the server reports back (or 4 minutes pass). */
+  const [waiting, setWaiting] = useState(false);
+  const waitStarted = useRef(0);
+
   const load = useCallback(async () => {
     const rows = await fetchJobArtwork();
     const mine = rows.get(job.id) ?? null;
     setRow(mine);
-    setUrl(mine?.status === 'ready' ? await fetchArtworkUrl(job.id) : null);
+    // A failed or running redraw keeps showing the previous picture.
+    setUrl(mine?.artPath ? await fetchArtworkUrl(job.id) : null);
+    return mine;
   }, [job.id]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const working = waiting || isArtworkWorking(row);
+
+  // Poll while the queue works on this job (2026-12-07: generation is queued,
+  // not run inside the request).
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(async () => {
+      const mine = await load();
+      if (!waiting) return;
+      const since = waitStarted.current;
+      const attemptAt = mine?.lastAttemptAt ? new Date(mine.lastAttemptAt).getTime() : 0;
+      const finished = attemptAt >= since - 5_000 && !isArtworkWorking(mine) && mine?.lastStage != null;
+      if (finished || Date.now() - since > 4 * 60_000) {
+        setWaiting(false);
+        if (finished) {
+          setStatus(
+            mine?.lastStage === 'done'
+              ? { kind: 'success', message: 'Artwork created.' }
+              : { kind: 'error', message: mine?.lastCause ?? 'The last attempt failed.' },
+          );
+        } else {
+          setStatus({ kind: 'error', message: 'Still not finished after 4 minutes — check the art queue (Card catalog → Art queue).' });
+        }
+      }
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [working, waiting, load]);
 
   const openPicker = useCallback(async () => {
     setStatus(null);
@@ -78,10 +113,16 @@ export function JobArtwork({ job }: { job: Job }) {
       setBusy(false);
       if (result.ok) {
         setPickerOpen(false);
-        setStatus({
-          kind: 'success',
-          message: result.cached ? 'Artwork already up to date.' : 'Artwork created.',
-        });
+        if (result.queued) {
+          waitStarted.current = Date.now();
+          setWaiting(true);
+          setStatus(null);
+        } else {
+          setStatus({
+            kind: 'success',
+            message: result.cached ? 'Artwork already up to date.' : 'Artwork created.',
+          });
+        }
         await load();
       } else {
         setStatus({ kind: 'error', message: result.message });
@@ -91,6 +132,14 @@ export function JobArtwork({ job }: { job: Job }) {
   );
 
   const hasAddress = Boolean(job.address && job.address.trim().length > 0);
+  // The exact cause of the most recent attempt, when it failed.
+  const lastFailure =
+    row && row.lastStage && row.lastStage !== 'done'
+      ? row.lastCause
+      : row?.status === 'failed'
+        ? (row.error ?? 'Last attempt failed (no cause recorded).')
+        : null;
+  const lastWhen = row?.lastAttemptAt ? new Date(row.lastAttemptAt).toLocaleString() : null;
 
   return (
     <>
@@ -104,11 +153,13 @@ export function JobArtwork({ job }: { job: Job }) {
               {url ? 'Cartoon of this property' : 'Placeholder illustration'}
             </AppText>
             <AppText variant="caption" color={colors.textSecondary}>
-              {row?.status === 'failed'
-                ? (row.error ?? 'Last attempt failed.')
+              {working
+                ? 'Working… drawing a new picture (the current one stays until it is ready).'
                 : url
-                  ? `From ${row?.source === 'photo' ? 'your photo' : 'Street View'}`
-                  : 'No artwork generated yet'}
+                  ? `From ${row?.source === 'photo' ? 'a photo' : 'Street View'}`
+                  : row?.status === 'failed'
+                    ? 'No artwork — the last attempt failed (cause below).'
+                    : 'No artwork generated yet'}
             </AppText>
           </View>
         </View>
@@ -118,8 +169,8 @@ export function JobArtwork({ job }: { job: Job }) {
             label={url ? 'Regenerate from address' : 'Generate from address'}
             onPress={() => void run({ force: true })}
             icon="color-wand"
-            loading={busy}
-            disabled={!hasAddress}
+            loading={busy || working}
+            disabled={!hasAddress || working}
             style={styles.grow}
           />
           <Button
@@ -127,9 +178,15 @@ export function JobArtwork({ job }: { job: Job }) {
             onPress={() => void openPicker()}
             variant="secondary"
             icon="images"
-            disabled={busy}
+            disabled={busy || working}
           />
         </View>
+
+        {!working && lastFailure ? (
+          <AppText variant="caption" color={colors.danger}>
+            Last attempt failed{lastWhen ? ` (${lastWhen})` : ''}: {lastFailure}
+          </AppText>
+        ) : null}
 
         {!hasAddress ? (
           <AppText variant="caption" color={colors.textMuted}>
@@ -152,7 +209,7 @@ export function JobArtwork({ job }: { job: Job }) {
                     <AnimatedPressable
                       key={photo.id}
                       onPress={() => void run({ photoPath: photo.storage_path, force: true })}
-                      disabled={busy}
+                      disabled={busy || working}
                       haptic="tapMedium"
                       accessibilityRole="button"
                       accessibilityLabel="Use this photo for the artwork"
