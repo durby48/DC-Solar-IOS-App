@@ -11,6 +11,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
 import { AlertsBell } from '@/components/AlertsBell';
 import { AppText } from '@/components/ui';
@@ -26,14 +28,16 @@ import { useRole } from '@/lib/role';
  *
  * 2026-09-12 "Sonoran dusk": the band is a colour block again — Devon chose
  * the muted cactus header over a flat charcoal one — so it sits on
- * `oliveGround` with the light ink greeting and ONE accent: a slim stripe of
- * the five hub pastels, in Home order, under the greeting. The clock card
+ * `oliveGround` (emerald since the 2026-12-07 light palette) with the light
+ * `textOnDark` greeting and ONE accent: a slim stripe of the five hub tones,
+ * in Home order, under the greeting. The clock card
  * does not overlap it; it sits below like every other card.
  *
  * It still adds the top inset itself rather than sitting inside a
  * `SafeAreaView`: it is the first scroll child on a screen with `edges={[]}`,
- * so the cactus runs up under the status bar (light glyphs — the root
- * `<StatusBar style="light" />` suits it and the charcoal page alike).
+ * so the emerald runs up under the status bar. The root StatusBar is dark
+ * (for the cream page), so this header mounts a light one while its screen
+ * is focused.
  *
  * THE AVATAR IS THE PROFILE PICTURE CONTROL. Tapping it opens a small panel
  * under the greeting rather than a modal: this band is already the top of the
@@ -48,6 +52,7 @@ export function HomeHeader({ line }: { line?: string | null } = {}) {
   // yesterday's date the next day).
   'use no memo';
   const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const role = useRole();
 
   const displayName = role?.displayName ?? null;
@@ -148,25 +153,27 @@ export function HomeHeader({ line }: { line?: string | null } = {}) {
 
   return (
     <View style={[styles.band, { paddingTop: insets.top + spacing.lg }]}>
+      {/* Light glyphs over the emerald band, only while Home is on screen. */}
+      {focused ? <StatusBar style="light" /> : null}
       <View style={styles.row}>
         <View style={styles.text}>
-          <AppText variant="display" color={colors.ink} numberOfLines={2}>
+          <AppText variant="display" color={colors.textOnDark} numberOfLines={2}>
             {greeting()}
             {firstName ? `, ${firstName}` : ''}
           </AppText>
-          <AppText variant="body" color={colors.textSecondary}>
+          <AppText variant="body" color={colors.textOnDarkSoft}>
             {formatFullDate(new Date())}
           </AppText>
           {/* A sales rep's own DC Solar number (2026-10-06, Sales Home). */}
           {line ? (
-            <AppText variant="bodyStrong" color={colors.ink}>
+            <AppText variant="bodyStrong" color={colors.textOnDark}>
               {line}
             </AppText>
           ) : null}
         </View>
 
         {/* Alerts (2026-11-08): every push this person was sent. */}
-        {email ? <AlertsBell /> : null}
+        {email ? <AlertsBell color={colors.textOnDark} /> : null}
 
         <Avatar
           name={displayName}
@@ -196,12 +203,20 @@ export function HomeHeader({ line }: { line?: string | null } = {}) {
 
 /** The five Home hubs, in Home order — the header's one accent. */
 const STRIPE: readonly HubKey[] = ['crm', 'pipeline', 'operations', 'hr', 'systems'];
+/** The lighter hub tones: the jewel `fg`s vanish on emerald. */
+const STRIPE_COLORS: Record<HubKey, string> = {
+  crm: colors.hubCrmBright,
+  pipeline: colors.hubPipelineBright,
+  operations: colors.hubOperationsBright,
+  hr: colors.hubHrBright,
+  systems: colors.hubSystemsBright,
+};
 
 function HubStripe() {
   return (
     <View style={styles.stripe} pointerEvents="none" accessibilityElementsHidden>
       {STRIPE.map((key) => (
-        <View key={key} style={[styles.stripeSegment, { backgroundColor: hubColors[key].fg }]} />
+        <View key={key} style={[styles.stripeSegment, { backgroundColor: STRIPE_COLORS[key] }]} />
       ))}
     </View>
   );

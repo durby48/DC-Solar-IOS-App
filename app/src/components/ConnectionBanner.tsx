@@ -83,7 +83,7 @@ export function ConnectionBanner() {
       <Pressable
         onPress={recheckConnection}
         hitSlop={8}
-        style={({ pressed }) => [styles.retry, pressed && styles.pressed]}>
+        style={({ pressed }) => [styles.retry, !offline && styles.retrySlow, pressed && styles.pressed]}>
         <Text style={[styles.retryText, !offline && styles.retryTextDark]}>Retry</Text>
       </Pressable>
     </Animated.View>
@@ -102,25 +102,26 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     ...shadows.raised,
   },
-  // Both fills are pastels on the dark palette (terracotta, desert tan), so
-  // both carry DARK text: white is 3.2:1 on danger and 1.9:1 on sun. The
-  // "Dark" suffix on the slow-signal styles is historical — it now means the
-  // action-pill text rather than ink.
+  // Light palette (2026-12-07): offline is oxblood under LIGHT text
+  // (`textInverse`, 6.8:1); slow is the brass pill under dark `textOnAction`
+  // (6.4:1) — never white on brass. The "Dark" suffix on the slow-signal
+  // styles means the action-pill text.
   offline: { backgroundColor: colors.danger },
   slow: { backgroundColor: colors.sun },
   text: { flex: 1, gap: 1 },
   title: { color: colors.textInverse, fontSize: 14, fontWeight: '800' },
   titleDark: { color: colors.textOnAction },
-  body: { color: 'rgba(30,26,23,0.85)', fontSize: 11, lineHeight: 15, fontWeight: '600' },
+  body: { color: 'rgba(255,253,247,0.92)', fontSize: 11, lineHeight: 15, fontWeight: '600' },
   bodyDark: { color: colors.textOnAction },
   retry: {
-    // A LIGHT well: darkening the terracotta pulls the dark Retry label under
-    // 4:1; a white wash lifts it to 7:1 and reads as a button on both fills.
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    // A dark well under the light Retry label on oxblood (8:1+). The brass
+    // fill swaps in `retrySlow`, a light wash under dark text.
+    backgroundColor: 'rgba(0,0,0,0.2)',
     borderRadius: radii.pill,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs,
   },
+  retrySlow: { backgroundColor: 'rgba(255,255,255,0.3)' },
   retryText: { color: colors.textInverse, fontSize: 12, fontWeight: '800' },
   retryTextDark: { color: colors.textOnAction },
   pressed: { opacity: 0.7 },

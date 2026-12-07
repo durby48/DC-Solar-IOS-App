@@ -3,6 +3,19 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { EditorSheet } from '@/components/contacts/EditorSheet';
+import { AppointmentComposer } from '@/components/crm/workspace/Appointments';
+import {
+  estimatePlan,
+  placeRecordCall,
+  prepareEstimateJob,
+  RecordActionBar,
+  StageOptions,
+  stageChipOf,
+  TOUCH,
+  type RecordAction,
+} from '@/components/crm/workspace/RecordActions';
+
 import { ActivityTimeline } from '@/components/crm/workspace/ActivityTimeline';
 import { EmailPane } from '@/components/crm/workspace/EmailPane';
 import { NoteEntry } from '@/components/crm/workspace/NoteEntry';
@@ -14,15 +27,13 @@ import {
   type CommsSettings,
   type MessageTemplate,
 } from '@/lib/comms';
-import { addCustomerNote, type CustomerNote } from '@/lib/crm';
-import { rememberCallPerson, scriptPersonOf } from '@/lib/callScript';
+import { addCustomerNote, type CustomerJob, type CustomerNote } from '@/lib/crm';
 import { type RecordEmailResult } from '@/lib/crmEmail';
 import { Chip } from '@/components/ui';
 import { type ActivityEvent, type ActivityKind, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { useRole } from '@/lib/role';
 import { supabase } from '@/lib/supabase';
 import { useMyBrochureLink } from '@/lib/brochure';
-import { inAppCallingSupported } from '@/lib/voice';
 
 /**
  * The middle column: the relationship's communication, three ways.
@@ -77,6 +88,12 @@ export function WorkspaceCenter({
   onOpenDetail,
   ownerNote = null,
   focus = null,
+  compact = false,
+  job = null,
+  reps = [],
+  canEditStage = false,
+  onAppointmentsChanged,
+  onEstimateReady,
 }: {
   record: WorkspaceRecord;
   settings: CommsSettings | null;
@@ -98,6 +115,20 @@ export function WorkspaceCenter({
   ownerNote?: string | null;
   /** A deep link asked for this record's texts / email (notification taps). */
   focus?: { channel: 'sms' | 'email'; nonce: number } | null;
+  /**
+   * Phone layout (2026-12-07): the call / details buttons leave the header
+   * for a sticky bottom action bar (Call · Text · Note · Book · Stage ·
+   * Estimate) and a stage chip sits under the name. Wide layouts unchanged.
+   */
+  compact?: boolean;
+  /** The customer's current job as loaded for the detail panel (stage sheet). */
+  job?: CustomerJob | null;
+  reps?: { email: string; name: string }[];
+  /** Admins may move a job's stage. */
+  canEditStage?: boolean;
+  onAppointmentsChanged?: () => void;
+  /** Estimate: a lead was converted (customerId) and the builder is opening. */
+  onEstimateReady?: (customerId: string | null) => void;
 }) {
   const router = useRouter();
   // SALES (2026-10-05). Texts and calls, from the rep's own number (B3): the
@@ -178,27 +209,84 @@ export function WorkspaceCenter({
     }
   };
 
+  // Routing lives in RecordActions.placeRecordCall (shared with the list's
+  // swipe actions): the in-app call screen — the company line, or the rep's
+  // own Twilio number — and never a rep's personal dialer.
   const call = () => {
     if (!phone) return;
-    const params: Record<string, string> = { to: phone, name: record.name };
-    if (record.kind === 'customer') params.customerId = record.id;
-    if (!inAppCallingSupported() && isSales) {
-      // Never the phone's own dialer for a rep: that would show the customer
-      // their PERSONAL number. In-app calling (their DC Solar number) needs
-      // the DC Solar app or a secure page; a dev address over plain http on a
-      // phone is neither.
-      setCallNotice('Calls from your DC Solar number work in the DC Solar app or at app.dcsolarkc.com.');
-      return;
-    }
-    // The call screen's Script button fills in this record (2026-10-12).
-    rememberCallPerson(phone, scriptPersonOf(record));
-    router.push({ pathname: inAppCallingSupported() ? '/call' : '/messages/thread', params } as never);
+    setCallNotice(placeRecordCall(record, { isSales, router }));
   };
 
   const [callNotice, setCallNotice] = useState<string | null>(null);
+  // Phone action bar sheets (2026-12-07).
+  const [sheet, setSheet] = useState<'note' | 'stage' | 'book' | 'estimate' | null>(null);
+  const [estimateBusy, setEstimateBusy] = useState(false);
+  const [estimateError, setEstimateError] = useState<string | null>(null);
   useEffect(() => {
     setCallNotice(null);
+    setSheet(null);
+    setEstimateError(null);
   }, [record.key]);
+
+  const stageChip = compact ? stageChipOf(record, job, { isSales, canEditStage }) : null;
+
+  const openEstimate = async (confirmed: boolean) => {
+    const plan = estimatePlan(record);
+    if (plan.kind !== 'direct' && !confirmed) {
+      setEstimateError(null);
+      setSheet('estimate');
+      return;
+    }
+    setEstimateBusy(true);
+    setEstimateError(null);
+    const result = await prepareEstimateJob(record);
+    setEstimateBusy(false);
+    if (!result.ok) {
+      setEstimateError(result.message);
+      setSheet('estimate');
+      return;
+    }
+    setSheet(null);
+    if (plan.kind !== 'direct') onEstimateReady?.(result.customerId);
+    router.push({ pathname: '/document-builder', params: { jobId: result.jobId, type: 'estimate' } } as never);
+  };
+
+  const book = () => {
+    if (record.kind === 'lead') {
+      setSheet('book');
+    } else if (record.currentJob) {
+      // Customers: the schedule lives on the job screen.
+      router.push({ pathname: '/job/[id]', params: { id: record.currentJob.id } });
+    } else {
+      router.push({ pathname: '/job-editor', params: { customerId: record.id } } as never);
+    }
+  };
+
+  const actions: RecordAction[] = [
+    { key: 'call', label: 'Call', icon: 'call', onPress: call, disabled: !phone, primary: Boolean(phone) },
+    {
+      key: 'text',
+      label: 'Text',
+      icon: 'chatbubble-ellipses-outline',
+      onPress: () => {
+        setPane('conversation');
+        setChannel('sms');
+      },
+      disabled: !phone,
+    },
+    { key: 'note', label: 'Note', icon: 'create-outline', onPress: () => setSheet('note') },
+    { key: 'book', label: 'Book', icon: 'calendar-outline', onPress: book },
+    {
+      key: 'stage',
+      label: 'Stage',
+      icon: 'flag-outline',
+      onPress: () => setSheet('stage'),
+      disabled: !stageChip?.editable,
+    },
+    ...(isAdmin
+      ? [{ key: 'estimate', label: 'Estimate', icon: 'document-text-outline', onPress: () => void openEstimate(false), busy: estimateBusy } as RecordAction]
+      : []),
+  ];
 
   const submitNote = async () => {
     const body = noteDraft.trim();
@@ -212,6 +300,7 @@ export function WorkspaceCenter({
     setSavingNote(false);
     if (result.ok) {
       setNoteDraft('');
+      setSheet((s) => (s === 'note' ? null : s));
       onNotesChanged();
     } else {
       setNoteError(result.message);
@@ -229,28 +318,44 @@ export function WorkspaceCenter({
           {phone ? ` · ${formatPhone(phone)}` : ' · no phone on file'}
           {record.currentJob ? ` · ${record.currentJob.job_number ?? record.currentJob.name}` : ''}
         </Text>
+        {stageChip ? (
+          <Pressable
+            onPress={() => setSheet('stage')}
+            disabled={!stageChip.editable}
+            hitSlop={{ top: 8, bottom: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={stageChip.editable ? `Stage: ${stageChip.label}. Change` : `Stage: ${stageChip.label}`}
+            style={({ pressed }) => [styles.stageChip, { backgroundColor: stageChip.bg }, pressed && styles.pressed]}>
+            <Text style={[styles.stageChipText, { color: stageChip.fg }]} numberOfLines={1}>
+              {stageChip.label}
+            </Text>
+            {stageChip.editable ? <Ionicons name="chevron-down" size={13} color={stageChip.fg} /> : null}
+          </Pressable>
+        ) : null}
       </View>
-      <Pressable
-        onPress={call}
-        disabled={!phone}
-        accessibilityLabel="Call"
-        style={({ pressed }) => [styles.headerButton, !phone && styles.headerButtonMuted, pressed && styles.pressed]}>
-        <Ionicons name="call" size={15} color={phone ? colors.textOnAction : colors.inkSoft} />
-      </Pressable>
+      {compact ? null : (
+        <Pressable
+          onPress={call}
+          disabled={!phone}
+          accessibilityLabel="Call"
+          style={({ pressed }) => [styles.headerButton, !phone && styles.headerButtonMuted, pressed && styles.pressed]}>
+          <Ionicons name="call" size={15} color={phone ? colors.textOnAction : colors.inkSoft} />
+        </Pressable>
+      )}
       {isSales ? null : (
         <Pressable
           onPress={openRecord}
           accessibilityLabel="Open full record"
-          style={({ pressed }) => [styles.headerButton, styles.headerButtonSecondary, pressed && styles.pressed]}>
-          <Ionicons name="open-outline" size={15} color={colors.ocean} />
+          style={({ pressed }) => [styles.headerButton, compact && styles.headerButtonLarge, styles.headerButtonSecondary, pressed && styles.pressed]}>
+          <Ionicons name="open-outline" size={compact ? 19 : 15} color={colors.ocean} />
         </Pressable>
       )}
       {onOpenDetail ? (
         <Pressable
           onPress={onOpenDetail}
           accessibilityLabel="Details"
-          style={({ pressed }) => [styles.headerButton, styles.headerButtonSecondary, pressed && styles.pressed]}>
-          <Ionicons name="information-circle-outline" size={17} color={colors.ocean} />
+          style={({ pressed }) => [styles.headerButton, compact && styles.headerButtonLarge, styles.headerButtonSecondary, pressed && styles.pressed]}>
+          <Ionicons name="information-circle-outline" size={compact ? 22 : 17} color={colors.ocean} />
         </Pressable>
       ) : null}
     </View>
@@ -258,7 +363,47 @@ export function WorkspaceCenter({
 
   const callBanner = callNotice ? <Text style={styles.callNotice}>{callNotice}</Text> : null;
 
-  const tabs = (
+  const tabs = compact ? (
+    // Phone (2026-12-07): a 44 pt segmented control; SMS | Email under it.
+    <View style={styles.segmentWrap}>
+      <View style={styles.segment} accessibilityRole="tablist">
+        {(
+          [
+            ['conversation', 'Messages'],
+            ['activity', `Activity${events.length ? ` ${events.length}` : ''}`],
+            ['notes', `Notes${notes.length ? ` ${notes.length}` : ''}`],
+          ] as [Pane, string][]
+        ).map(([key, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => setPane(key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: pane === key }}
+            style={({ pressed }) => [styles.segmentItem, pane === key && styles.segmentItemOn, pressed && styles.pressed]}>
+            <Text style={[styles.segmentText, pane === key && styles.segmentTextOn]} numberOfLines={1}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {pane === 'conversation' && !isSales ? (
+        <View style={[styles.segment, styles.segmentSmall]}>
+          {(['sms', 'email'] as Channel[]).map((c) => (
+            <Pressable
+              key={c}
+              onPress={() => setChannel(c)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: channel === c }}
+              style={({ pressed }) => [styles.segmentItem, channel === c && styles.segmentItemOn, pressed && styles.pressed]}>
+              <Text style={[styles.segmentText, channel === c && styles.segmentTextOn]}>
+                {c === 'sms' ? 'SMS' : `Email${emailCount ? ` ${emailCount}` : ''}`}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  ) : (
     <View style={styles.tabs}>
       {(
         [
@@ -435,12 +580,95 @@ export function WorkspaceCenter({
     );
   }
 
+  const estimateStep = estimatePlan(record);
+  const sheets = compact ? (
+    <>
+      <EditorSheet visible={sheet === 'note'} title={`Note on ${record.name}`} onClose={() => setSheet(null)}>
+        <TextInput
+          value={noteDraft}
+          onChangeText={setNoteDraft}
+          placeholder={
+            record.kind === 'customer' ? 'Gate code, dog, who to call…' : 'What they said, who to ask for, best time to call…'
+          }
+          placeholderTextColor={colors.inkSoft}
+          multiline
+          autoFocus
+          textAlignVertical="top"
+          style={[styles.noteInput, styles.noteInputSheet]}
+        />
+        {noteError ? <Text style={styles.noteError}>{noteError}</Text> : null}
+        <Pressable
+          onPress={() => void submitNote()}
+          disabled={savingNote || !noteDraft.trim()}
+          style={({ pressed }) => [styles.sheetPrimary, (pressed || savingNote || !noteDraft.trim()) && styles.pressed]}>
+          {savingNote ? <ActivityIndicator color={colors.textOnAction} size="small" /> : <Text style={styles.sheetPrimaryText}>Save note</Text>}
+        </Pressable>
+      </EditorSheet>
+      <EditorSheet
+        visible={sheet === 'stage'}
+        title={record.kind === 'lead' ? 'Lead status' : `Stage${record.currentJob?.job_number ? ` · ${record.currentJob.job_number}` : ''}`}
+        onClose={() => setSheet(null)}>
+        <StageOptions
+          record={record}
+          job={job}
+          isSales={isSales}
+          onDone={() => {
+            setSheet(null);
+            onRecordChanged?.();
+          }}
+        />
+      </EditorSheet>
+      {record.kind === 'lead' ? (
+        <EditorSheet visible={sheet === 'book'} title={`Book with ${record.name}`} onClose={() => setSheet(null)}>
+          <AppointmentComposer
+            leadId={record.id}
+            reps={reps}
+            myEmail={myEmail}
+            defaultAssignee={record.lead?.assigned_to ?? null}
+            onAdded={() => {
+              setSheet(null);
+              onAppointmentsChanged?.();
+            }}
+            onCancel={() => setSheet(null)}
+          />
+        </EditorSheet>
+      ) : null}
+      <EditorSheet visible={sheet === 'estimate'} title="Create estimate" onClose={() => setSheet(null)}>
+        <Text style={styles.sheetBody}>
+          {estimateStep.kind === 'convert'
+            ? `${record.name} is still a lead. Make them a customer? This creates the customer and a project at Pending Estimate, marks the lead Won, then opens the estimate.`
+            : estimateStep.kind === 'newJob'
+              ? `${record.name} has no project yet. Open one at Pending Estimate and start its estimate?`
+              : 'Opening the estimate…'}
+        </Text>
+        {estimateError ? <Text style={styles.noteError}>{estimateError}</Text> : null}
+        <Pressable
+          onPress={() => void openEstimate(true)}
+          disabled={estimateBusy}
+          style={({ pressed }) => [styles.sheetPrimary, (pressed || estimateBusy) && styles.pressed]}>
+          {estimateBusy ? (
+            <ActivityIndicator color={colors.textOnAction} size="small" />
+          ) : (
+            <Text style={styles.sheetPrimaryText}>
+              {estimateStep.kind === 'convert' ? 'Convert and create estimate' : 'Create estimate'}
+            </Text>
+          )}
+        </Pressable>
+        <Pressable onPress={() => setSheet(null)} style={({ pressed }) => [styles.sheetSecondary, pressed && styles.pressed]}>
+          <Text style={styles.sheetSecondaryText}>Cancel</Text>
+        </Pressable>
+      </EditorSheet>
+    </>
+  ) : null;
+
   return (
     <View style={styles.column}>
       {header}
       {callBanner}
       {tabs}
       <View style={styles.paneBody}>{body}</View>
+      {compact ? <RecordActionBar actions={actions} /> : null}
+      {sheets}
     </View>
   );
 }
@@ -477,6 +705,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerButtonSecondary: { backgroundColor: colors.skySoft },
+  headerButtonLarge: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2 },
+  stageChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+    minHeight: 28,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: radii.pill,
+    maxWidth: '100%',
+  },
+  stageChipText: { fontSize: 13, fontWeight: '800' },
+  segmentWrap: {
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: colors.canvas,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 2,
+  },
+  segmentSmall: { alignSelf: 'stretch' },
+  segmentItem: { flex: 1, minHeight: TOUCH - 4, alignItems: 'center', justifyContent: 'center', borderRadius: radii.sm - 2, paddingHorizontal: 4 },
+  segmentItemOn: { backgroundColor: colors.oliveSoft },
+  segmentText: { color: colors.inkSoft, fontSize: 14, fontWeight: '700' },
+  segmentTextOn: { color: colors.oliveDeep },
+  noteInputSheet: { minHeight: 120, fontSize: 16 },
+  sheetBody: { color: colors.ink, fontSize: 15, fontWeight: '500', lineHeight: 21 },
+  sheetPrimary: {
+    minHeight: TOUCH + 4,
+    backgroundColor: colors.sun,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.sm,
+  },
+  sheetPrimaryText: { color: colors.textOnAction, fontSize: 16, fontWeight: '800' },
+  sheetSecondary: { minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  sheetSecondaryText: { color: colors.inkSoft, fontSize: 15, fontWeight: '700' },
   headerButtonMuted: { backgroundColor: colors.slateSoft },
   tabs: {
     flexDirection: 'row',

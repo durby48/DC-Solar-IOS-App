@@ -1902,7 +1902,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm - 2,
     paddingHorizontal: spacing.md,
   },
-  segmentActive: { backgroundColor: colors.borderStrong, ...shadows.card },
+  segmentActive: { backgroundColor: colors.surface, ...shadows.card },
   segmentText: { color: colors.inkSoft, fontSize: 13, fontWeight: '800' },
   segmentTextActive: { color: colors.ink },
 

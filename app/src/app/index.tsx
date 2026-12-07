@@ -387,7 +387,7 @@ export default function LoginScreen() {
               <Ionicons
                 name={remember ? 'checkbox' : 'square-outline'}
                 size={20}
-                color={remember ? colors.sun : colors.inkSoft}
+                color={remember ? colors.sun : colors.textOnDark}
               />
               <View style={styles.rememberTextWrap}>
                 <Text style={styles.rememberLabel}>Remember me on this device</Text>
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   input: {
     // Frosted panel over the artwork — opaque enough to type against, light
     // enough that the mesh still shows through at the edges. It is the one
-    // LIGHT panel in the app, so its text is the inverse of everywhere else.
+    // LIGHT panel over the dark art, so its text is the dark ink.
     backgroundColor: 'rgba(255,255,255,0.86)',
     borderRadius: radii.pill,
     borderWidth: 1,
@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md - 2,
     fontSize: 16,
-    color: colors.textInverse,
+    color: colors.textPrimary,
   },
   codeInput: {
     fontSize: 24,

@@ -165,7 +165,8 @@ function LiveCallBar() {
   );
 }
 
-export const LIVE_GREEN = '#2E9E5B';
+// Deep enough for white text (5:1+) on the cream palette.
+export const LIVE_GREEN = '#22744A';
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },

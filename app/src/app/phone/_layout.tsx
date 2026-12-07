@@ -66,7 +66,7 @@ function PhoneBackButton({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel="Back"
       style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}>
-      <Ionicons name="chevron-back" size={26} color={colors.ocean} />
+      <Ionicons name="chevron-back" size={26} color={colors.textOnDark} />
     </Pressable>
   );
 }

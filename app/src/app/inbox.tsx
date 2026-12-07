@@ -622,7 +622,7 @@ export default function EmailInboxScreen() {
             />
           ) : (
             <View style={styles.paneEmpty}>
-              <Ionicons name="mail-open-outline" size={34} color={colors.borderStrong} />
+              <Ionicons name="mail-open-outline" size={34} color={colors.textMuted} />
               <Text style={styles.paneEmptyText}>Select a conversation to read it here.</Text>
             </View>
           )}

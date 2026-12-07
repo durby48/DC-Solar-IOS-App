@@ -206,7 +206,7 @@ export function EmployeeOfMonthPlacard({
               <AppText variant="section" color={colors.textOnDark} numberOfLines={1}>
                 Employee of the Month
               </AppText>
-              <AppText variant="section" color={colors.sun} numberOfLines={1}>
+              <AppText variant="section" color={colors.brassOnDark} numberOfLines={1}>
                 {card.label}
               </AppText>
             </View>
@@ -220,7 +220,7 @@ export function EmployeeOfMonthPlacard({
                   accessibilityRole="button"
                   accessibilityLabel="Previous month's employee of the month"
                   style={[styles.arrow, !pager.canPrev && styles.arrowDisabled]}>
-                  <Ionicons name="chevron-back" size={15} color={colors.sun} />
+                  <Ionicons name="chevron-back" size={15} color={colors.brassOnDark} />
                 </AnimatedPressable>
                 <AnimatedPressable
                   onPress={pager.onNext}
@@ -230,7 +230,7 @@ export function EmployeeOfMonthPlacard({
                   accessibilityRole="button"
                   accessibilityLabel="Next month's employee of the month"
                   style={[styles.arrow, !pager.canNext && styles.arrowDisabled]}>
-                  <Ionicons name="chevron-forward" size={15} color={colors.sun} />
+                  <Ionicons name="chevron-forward" size={15} color={colors.brassOnDark} />
                 </AnimatedPressable>
               </View>
             ) : null}
@@ -252,12 +252,12 @@ export function EmployeeOfMonthPlacard({
                 {card.employeeName}
               </AppText>
               {card.caption ? (
-                <AppText variant="body" color={colors.oliveDeep} numberOfLines={5}>
+                <AppText variant="body" color={colors.textOnDarkSoft} numberOfLines={5}>
                   {card.caption}
                 </AppText>
               ) : null}
               {card.isFallback ? (
-                <AppText variant="caption" color={colors.sun}>
+                <AppText variant="caption" color={colors.brassOnDark}>
                   Still standing from {formatMonthLabel(card.month)}
                 </AppText>
               ) : null}
@@ -266,7 +266,7 @@ export function EmployeeOfMonthPlacard({
 
           {/* Only shown to the people who can actually do something about it. */}
           {!card.photoUrl && isAdmin ? (
-            <AppText variant="caption" color={colors.sun}>
+            <AppText variant="caption" color={colors.brassOnDark}>
               Add one in Menu → Employee of the Month
             </AppText>
           ) : null}
@@ -325,7 +325,7 @@ function PhotoSlot({
 
   return (
     <View style={[styles.frame, styles.frameEmpty]}>
-      <Ionicons name="images-outline" size={26} color={colors.sun} />
+      <Ionicons name="images-outline" size={26} color={colors.brassOnDark} />
       <AppText variant="caption" color={colors.textOnDark} align="center">
         Photo coming soon
       </AppText>

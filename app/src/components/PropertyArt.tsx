@@ -223,7 +223,7 @@ export function PropertyArt({
         <DrawnScene seed={seed} />
       )}
       {/* Readability scrim — the card text sits on top of this. */}
-      <View style={[styles.scrim, { backgroundColor: `rgba(30,26,23,${scrim})` }]} />
+      <View style={[styles.scrim, { backgroundColor: `rgba(255,253,247,${scrim})` }]} />
       {/* Slightly denser band behind the top chip row. */}
       <View style={styles.topScrim} />
     </View>
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(30,26,23,0.85)',
+    backgroundColor: 'rgba(255,253,247,0.85)',
   },
   topScrim: {
     position: 'absolute',
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: '34%',
-    backgroundColor: 'rgba(30,26,23,0.22)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   sun: {
     position: 'absolute',

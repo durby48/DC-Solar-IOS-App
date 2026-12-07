@@ -146,7 +146,7 @@ export default function ThreadScreen() {
                 hitSlop={8}
                 accessibilityLabel="Open customer record"
                 style={({ pressed }) => pressed && styles.pressed}>
-                <Ionicons name="information-circle-outline" size={24} color={colors.ocean} />
+                <Ionicons name="information-circle-outline" size={24} color={colors.textOnDark} />
               </Pressable>
             ) : null,
         }}

@@ -1,12 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, usePathname } from 'expo-router';
+import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AssistantMic } from '@/components/assistant/AssistantMic';
 import { DialerWindow, LIVE_GREEN } from '@/components/phone/DialerWindow';
 import { tabBarHeight } from '@/constants/layout';
 import { colors } from '@/constants/theme';
+import type { AssistantContext } from '@/lib/assistant';
+import { setAssistantContext, useAssistantCallGuard } from '@/lib/assistantSession';
 import { isLive, useCallSession } from '@/lib/callSession';
 import { formatDuration, useCommsRealtime } from '@/lib/comms';
 import { closeDialer, openDialer, refreshMissedCalls, useDialerWindow } from '@/lib/dialerWindow';
@@ -27,6 +30,15 @@ import { useRoleGate } from '@/lib/role';
  * above the bottom edge. Hidden on the call
  * screen, the public pages and — on a phone-sized screen — inside a CRM
  * message thread, where it would cover the composer (Conversation hides it).
+ *
+ * THE FAB STACK (build 43, 2026-12-07): admins also get the assistant's
+ * press-and-hold MIC (components/assistant/AssistantMic) in the same corner —
+ * one slot above the keypad button when that shows. The mic hides while a
+ * call is live (Twilio owns the audio; `useAssistantCallGuard` also stops any
+ * listening / speaking the moment one starts) and on the assistant screen
+ * itself. This component also tells the assistant which record is open
+ * (`setAssistantContext`, from the route: /crm/<id>, /leads/<id>, /job/<id>,
+ * /workspace?open=customer:<id>|lead:<id>).
  */
 
 const HIDDEN = ['/keypad', '/call', '/brochure', '/join', '/card-saved', '/set-password', '/sign-up'];
@@ -34,16 +46,43 @@ const HIDDEN = ['/keypad', '/call', '/brochure', '/join', '/card-saved', '/set-p
 const TAB_ROUTES = ['/', '/workspace', '/schedule', '/calendar', '/map', '/settings', '/more', '/pipeline', '/customers'];
 /** Screens with their own bar along the bottom: sit above it. */
 const BOTTOM_BARS: Record<string, number> = { '/assign-leads': 64 };
+/** Where the assistant mic steps aside (its own screen has a big one). */
+const MIC_HIDDEN = ['/assistant'];
 const SIZE = 52;
+
+/** Which record the current route has open, for "this customer" / "this job". */
+function contextFromRoute(pathname: string, params: Record<string, string | string[] | undefined>): AssistantContext {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+  const id = one(params.id);
+  const ctx: AssistantContext = { route: pathname };
+  if (id && pathname.startsWith('/crm/') && pathname !== '/crm/import' && pathname !== '/crm/settings' && pathname !== '/crm/inbox') ctx.customerId = id;
+  else if (id && pathname.startsWith('/leads/')) ctx.leadId = id;
+  else if (id && pathname.startsWith('/job/')) ctx.jobId = id;
+  const open = one(params.open);
+  if (open?.startsWith('customer:')) ctx.customerId = open.slice(9);
+  else if (open?.startsWith('lead:')) ctx.leadId = open.slice(5);
+  return ctx;
+}
 
 export function KeypadFab() {
   const gate = useRoleGate();
   const pathname = usePathname();
+  const params = useGlobalSearchParams();
   const insets = useSafeAreaInsets();
   const { open, missed, hidden, lift } = useDialerWindow();
   const session = useCallSession();
   const live = isLive(session);
+  useAssistantCallGuard();
   const isSales = gate.phase === 'ready' && gate.role?.isSales === true;
+  const isAdmin = gate.phase === 'ready' && gate.role?.isAdmin === true;
+
+  const routeContext = contextFromRoute(pathname, params);
+  const ctxKey = `${routeContext.route}|${routeContext.customerId ?? ''}|${routeContext.leadId ?? ''}|${routeContext.jobId ?? ''}`;
+  useEffect(() => {
+    if (!isAdmin) return;
+    const [route, customerId, leadId, jobId] = ctxKey.split('|');
+    setAssistantContext({ route, customerId: customerId || null, leadId: leadId || null, jobId: jobId || null });
+  }, [ctxKey, isAdmin]);
 
   // Leaving a screen closes the window (a tab change, a back gesture).
   const lastPath = useRef(pathname);
@@ -54,16 +93,21 @@ export function KeypadFab() {
 
   if (gate.phase !== 'ready' || !gate.role) return null;
   if (HIDDEN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
-  if (!isSales && !live) return null;
-  if (hidden && !open) return null;
+  const showKeypad = (isSales || live) && !(hidden && !open);
+  const showMic = isAdmin && !live && !hidden && !MIC_HIDDEN.includes(pathname);
+  if (!showKeypad && !showMic) return null;
 
   const bottom =
     (TAB_ROUTES.includes(pathname) ? tabBarHeight(insets.bottom) : insets.bottom + (BOTTOM_BARS[pathname] ?? 0)) + 14 + lift;
+  // The mic sits one slot above the keypad button when that shows.
+  const micBottom = showKeypad ? bottom + SIZE + 12 : bottom;
 
   return (
     <>
       {isSales ? <MissedCallWatcher pathname={pathname} /> : null}
-      {isSales ? <DialerWindow anchorBottom={bottom + SIZE + 12} /> : null}
+      {isSales ? <DialerWindow anchorBottom={(showMic ? micBottom : bottom) + SIZE + 12} /> : null}
+      {showMic && !open ? <AssistantMic bottom={micBottom} size={SIZE} /> : null}
+      {showKeypad ? (
       <View pointerEvents="box-none" style={[styles.layer, { bottom }]}>
         {live && session ? (
           <Pressable
@@ -93,6 +137,7 @@ export function KeypadFab() {
           </Pressable>
         )}
       </View>
+      ) : null}
     </>
   );
 }

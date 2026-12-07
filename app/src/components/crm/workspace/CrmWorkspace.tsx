@@ -1,13 +1,16 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { DetailPanel } from '@/components/crm/workspace/DetailPanel';
 import { CrmRail, CrmSectionPane, useCrmRail, WORKSPACE_SECTION } from '@/components/crm/workspace/CrmRail';
 import { ActiveFilters, FilterPanel } from '@/components/crm/workspace/FilterPanel';
 import { ProspectForm } from '@/components/crm/workspace/ProspectForm';
 import { RecordList, type ListMode } from '@/components/crm/workspace/RecordList';
+import { placeRecordCall } from '@/components/crm/workspace/RecordActions';
 import { TasksPane } from '@/components/crm/workspace/TasksPane';
 import { WorkspaceCenter } from '@/components/crm/workspace/WorkspaceCenter';
 import { PipelineBoard } from '@/components/PipelineBoard';
@@ -50,7 +53,7 @@ import { fetchEmployeeOptions } from '@/lib/myhours';
 import { activeCount, applyFilters, filterOptions, loadFilters, saveFilters, type CrmFilters } from '@/lib/crmFilters';
 import { assignLeads } from '@/lib/leadImport';
 import { fetchJobsBoardData, type JobsBoardData } from '@/lib/pipeline';
-import { fetchSalesTeam } from '@/lib/sales';
+import { fetchSalesTeam, setLeadStatus } from '@/lib/sales';
 import { useRole } from '@/lib/role';
 import { isCompanyJob, stageOrDefault } from '@/lib/stages';
 import { countDueNow, fetchTasks, type Task } from '@/lib/tasks';
@@ -99,22 +102,24 @@ import { firstName, loadStaffNames } from '@/lib/staffNames';
  */
 
 const WIDE = 1100;
-const OWNER_COLORS = ['#7FB3E6', '#E0B25C', '#C58AD6', '#5FB3A6', '#E58A7B', '#9CC46F', '#D69CC0'];
+// Rep colours are TEXT on the cream row (owner pill), so every one is a 4.5:1+ jewel tone.
+const OWNER_COLORS = [colors.ocean, colors.amber, colors.violet, colors.teal, colors.coral, colors.lime, colors.rose];
 const LENSES: ListMode[] = ['all', 'customer', 'lead', 'prospect', 'working', 'unassigned', 'not_interested', 'tasks', 'jobs'];
 const MEDIUM = 760;
 
 /**
  * Where you were (Phase 8): the last selected record and lens survive a
- * reload, a tab change and coming back tomorrow — per browser, web only.
- * Read once when the list first loads; a record that no longer exists is
- * simply ignored.
+ * reload, a tab change and coming back tomorrow. Web reads localStorage
+ * synchronously; the iPhone app (2026-12-07) keeps the same JSON in
+ * AsyncStorage and restores it once the async read lands. Read once when the
+ * list first loads; a record that no longer exists is simply ignored.
  */
 const REMEMBER_KEY = 'dcsolar.crm.workspace';
-function remembered(): { selectedKey: string | null; kind: ListMode } {
+type Remembered = { selectedKey: string | null; kind: ListMode };
+const NOTHING: Remembered = { selectedKey: null, kind: 'all' };
+function parseRemembered(raw: string | null): Remembered {
+  if (!raw) return NOTHING;
   try {
-    if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return { selectedKey: null, kind: 'all' };
-    const raw = localStorage.getItem(REMEMBER_KEY);
-    if (!raw) return { selectedKey: null, kind: 'all' };
     const parsed = JSON.parse(raw) as { selectedKey?: unknown; kind?: unknown };
     const kind = parsed.kind;
     return {
@@ -125,16 +130,99 @@ function remembered(): { selectedKey: string | null; kind: ListMode } {
           : 'all',
     };
   } catch {
-    return { selectedKey: null, kind: 'all' };
+    return NOTHING;
   }
 }
-function remember(state: { selectedKey: string | null; kind: ListMode }): void {
+/** Web: synchronous. Native: always NOTHING here — see `rememberedAsync`. */
+function remembered(): Remembered {
   try {
-    if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return;
+    if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return NOTHING;
+    return parseRemembered(localStorage.getItem(REMEMBER_KEY));
+  } catch {
+    return NOTHING;
+  }
+}
+async function rememberedAsync(): Promise<Remembered> {
+  if (Platform.OS === 'web') return remembered();
+  try {
+    return parseRemembered(await AsyncStorage.getItem(REMEMBER_KEY));
+  } catch {
+    return NOTHING;
+  }
+}
+function remember(state: Remembered): void {
+  try {
+    if (Platform.OS !== 'web') {
+      void AsyncStorage.setItem(REMEMBER_KEY, JSON.stringify(state)).catch(() => undefined);
+      return;
+    }
+    if (typeof localStorage === 'undefined') return;
     localStorage.setItem(REMEMBER_KEY, JSON.stringify(state));
   } catch {
     // Private mode, quota, blocked storage: forgetting is fine.
   }
+}
+
+/**
+ * Lighter reloads (2026-12-07). The last list read, kept for the life of the
+ * JS session, so a remount (role flip, coming back to the tab) shows rows at
+ * once instead of a spinner; and a focus within FOCUS_FRESH_MS of the last
+ * read skips the refetch. Realtime, saves and pull-to-retry still call
+ * `loadList` directly and always fetch. Written only from `loadList`, read
+ * only in state initialisers / the focus check — never aliased and cleared
+ * (the React Compiler pitfall in HANDOFF, 2026-11-08).
+ */
+const FOCUS_FRESH_MS = 30_000;
+let listCache: { records: WorkspaceRecord[]; hasMoney: boolean; at: number; sales: boolean } | null = null;
+
+/**
+ * Narrow layout: a left-edge swipe (native) runs `onBack`, like a stack
+ * screen's back gesture. Only starts within 24 pt of the left edge, so list
+ * rows' own swipes and horizontal scrollers are untouched.
+ */
+function EdgeSwipeBack({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .hitSlop({ left: 0, width: 24 })
+        .activeOffsetX(16)
+        .failOffsetY([-20, 20])
+        .onEnd((e) => {
+          if (e.translationX > 70 || e.velocityX > 600) onBack();
+        }),
+    [onBack],
+  );
+  if (Platform.OS === 'web') return <>{children}</>;
+  return (
+    <GestureDetector gesture={gesture}>
+      <View style={styles.single} collapsable={false}>
+        {children}
+      </View>
+    </GestureDetector>
+  );
+}
+
+/** The narrow layout's back control: a real ≥ 44 pt header row. */
+function BackHeader({ label = 'All records', title, onPress }: { label?: string; title?: string; onPress: () => void }) {
+  return (
+    <View style={styles.backBar}>
+      <Pressable
+        onPress={onPress}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={`Back to ${label.toLowerCase()}`}
+        style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+        <Ionicons name="chevron-back" size={22} color={hubColors.crm.fg} />
+        <Text style={styles.backText}>{label}</Text>
+      </Pressable>
+      {title ? (
+        <Text style={styles.backTitle} numberOfLines={1}>
+          {title}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
 export function CrmWorkspace() {
@@ -151,9 +239,9 @@ export function CrmWorkspace() {
   const showRail = role?.isAdmin === true && layout !== 'narrow';
   const inSection = showRail && rail.section !== WORKSPACE_SECTION;
 
-  const [records, setRecords] = useState<WorkspaceRecord[]>([]);
-  const [hasMoney, setHasMoney] = useState(false);
-  const [listStatus, setListStatus] = useState<'loading' | 'ok' | 'unavailable'>('loading');
+  const [records, setRecords] = useState<WorkspaceRecord[]>(() => listCache?.records ?? []);
+  const [hasMoney, setHasMoney] = useState(() => listCache?.hasMoney ?? false);
+  const [listStatus, setListStatus] = useState<'loading' | 'ok' | 'unavailable'>(() => (listCache ? 'ok' : 'loading'));
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<ListMode>(() => remembered().kind);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -208,6 +296,10 @@ export function CrmWorkspace() {
     setRecords(result.records);
     setHasMoney(result.hasMoney);
     setListStatus(result.status === 'ok' ? 'ok' : 'unavailable');
+    listCache =
+      result.status === 'ok'
+        ? { records: result.records, hasMoney: result.hasMoney, at: Date.now(), sales: role?.isSales === true }
+        : null;
     setSettings(s);
     setTemplates(t);
     setReps(r);
@@ -222,13 +314,26 @@ export function CrmWorkspace() {
     setBoardLoading(false);
   }, [role?.isAdmin]);
 
+  // The list's lookups (settings, templates, reps, tasks…) ride along with
+  // the rows, so a remount that kept cached rows still needs them once.
+  const lookupsLoaded = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      void loadList();
+      // Fresh enough (< 30 s, same role shape): keep what is on screen.
+      // Realtime keeps it current meanwhile.
+      const fresh =
+        listCache !== null &&
+        lookupsLoaded.current &&
+        listCache.sales === (role?.isSales === true) &&
+        Date.now() - listCache.at < FOCUS_FRESH_MS;
+      if (!fresh) {
+        lookupsLoaded.current = true;
+        void loadList();
+      }
       // A stage edit made elsewhere (job editor, Pipeline tab) should be on
       // the board when the tab regains focus — but only if it is showing.
-      if (kind === 'jobs') void loadBoard();
-    }, [loadList, loadBoard, kind]),
+      if (kind === 'jobs' && !fresh) void loadBoard();
+    }, [loadList, loadBoard, kind, role?.isSales]),
   );
 
   // A lens a sales rep does not have (remembered from an admin session on the
@@ -267,13 +372,30 @@ export function CrmWorkspace() {
     [router, selectCustomerFromBoard],
   );
 
+  // The remembered state: synchronous on the web, an async read on the phone.
+  const [memory, setMemory] = useState<Remembered | null>(() => (Platform.OS === 'web' ? remembered() : null));
+  // A deep link that already chose a lens / record wins over the memory.
+  const linkApplied = useRef(false);
+  useEffect(() => {
+    if (memory) return;
+    let cancelled = false;
+    void rememberedAsync().then((m) => {
+      if (cancelled) return;
+      if (!linkApplied.current && m.kind !== 'all') setKind(m.kind);
+      setMemory(m);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [memory]);
+
   // Restore the last record once the list is in; remember every change after.
   useEffect(() => {
-    if (restored.current || records.length === 0) return;
+    if (restored.current || records.length === 0 || !memory) return;
     restored.current = true;
-    const last = remembered().selectedKey;
-    if (last && !selectedKey && records.some((r) => r.key === last)) setSelectedKey(last);
-  }, [records, selectedKey]);
+    const last = memory.selectedKey;
+    if (last && !selectedKey && !linkApplied.current && records.some((r) => r.key === last)) setSelectedKey(last);
+  }, [records, selectedKey, memory]);
   useEffect(() => {
     if (restored.current) remember({ selectedKey, kind });
   }, [selectedKey, kind]);
@@ -290,6 +412,7 @@ export function CrmWorkspace() {
     if (!params.open && !params.lens && !params.new) return;
     if (!role) return; // wait for the role
     if (params.open && records.length === 0) return; // wait for the list
+    linkApplied.current = true;
     if (params.new === 'prospect' && isSales) {
       setAddingProspect(true);
       setSelectedKey(null);
@@ -540,6 +663,55 @@ export function CrmWorkspace() {
     if (result.ok) void loadList();
   }, [assignTo, assignCount, visible, reps, loadList]);
 
+  // List row swipe actions (phone, 2026-12-07).
+  const [listNotice, setListNotice] = useState<string | null>(null);
+  const callFromList = useCallback(
+    (r: WorkspaceRecord) => {
+      const notice = placeRecordCall(r, { isSales, router });
+      setListNotice(notice);
+    },
+    [isSales, router],
+  );
+  const textFromList = useCallback((r: WorkspaceRecord) => {
+    setKind((k) => (k === 'tasks' || k === 'jobs' ? 'all' : k));
+    setSelectedKey(r.key);
+    setDetailOpen(false);
+    setAddingProspect(false);
+    setFocus({ channel: 'sms', nonce: Date.now() });
+  }, []);
+  const markContacted = useCallback(
+    async (r: WorkspaceRecord) => {
+      if (r.kind !== 'lead') return;
+      const result = await setLeadStatus(r.id, 'contacted');
+      setListNotice(result.ok ? `${r.name} marked contacted.` : result.message);
+      if (result.ok) void loadList();
+    },
+    [loadList],
+  );
+  useEffect(() => {
+    if (!listNotice) return;
+    const t = setTimeout(() => setListNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [listNotice]);
+
+  // "Estimate" converted a lead: land on the new customer when coming back.
+  const onEstimateReady = useCallback(
+    (customerId: string | null) => {
+      void loadList().then(() => {
+        if (customerId) {
+          setKind('all');
+          setSelectedKey(`customer:${customerId}`);
+        }
+      });
+    },
+    [loadList],
+  );
+
+  const backToList = useCallback(() => {
+    setSelectedKey(null);
+    setDetailOpen(false);
+  }, []);
+
   if (role && !role.isAdmin && !role.isSales) {
     return (
       <View style={styles.center}>
@@ -602,6 +774,11 @@ export function CrmWorkspace() {
       salesView={isSales}
       onImport={role?.isAdmin ? () => router.push('/crm/import' as never) : undefined}
       onFilter={() => setFilterOpen((v) => !v)}
+      compact={layout === 'narrow'}
+      onCallRecord={layout === 'narrow' ? callFromList : undefined}
+      onTextRecord={layout === 'narrow' ? textFromList : undefined}
+      onMarkContacted={layout === 'narrow' ? (r) => void markContacted(r) : undefined}
+      notice={layout === 'narrow' ? listNotice : null}
       filterCount={activeCount(filters) + (filters.sort !== 'activity' ? 1 : 0)}
       replaceList={
         filterOpen ? (
@@ -633,7 +810,7 @@ export function CrmWorkspace() {
                 <Pressable
                   key={String(n)}
                   onPress={() => setAssignCount(n)}
-                  style={[styles.assignChip, assignCount === n && styles.assignChipOn]}>
+                  style={[styles.assignChip, layout === 'narrow' && styles.assignChipLarge, assignCount === n && styles.assignChipOn]}>
                   <Text style={[styles.assignChipText, assignCount === n && styles.assignChipTextOn]}>
                     {n === 'all' ? 'All' : n}
                   </Text>
@@ -646,7 +823,7 @@ export function CrmWorkspace() {
                 <Pressable
                   key={r.email}
                   onPress={() => setAssignTo(r.email)}
-                  style={[styles.assignChip, assignTo === r.email && styles.assignChipOn]}>
+                  style={[styles.assignChip, layout === 'narrow' && styles.assignChipLarge, assignTo === r.email && styles.assignChipOn]}>
                   <Text style={[styles.assignChipText, assignTo === r.email && styles.assignChipTextOn]}>{firstName(r.name)}</Text>
                 </Pressable>
               ))}
@@ -654,7 +831,7 @@ export function CrmWorkspace() {
             <Pressable
               onPress={() => void runAssign()}
               disabled={assignBusy}
-              style={({ pressed }) => [styles.assignGo, (pressed || assignBusy) && styles.pressed]}>
+              style={({ pressed }) => [styles.assignGo, layout === 'narrow' && styles.assignChipLarge, (pressed || assignBusy) && styles.pressed]}>
               {assignBusy ? (
                 <ActivityIndicator size="small" color={colors.textOnAction} />
               ) : (
@@ -726,6 +903,12 @@ export function CrmWorkspace() {
       onEmailChanged={() => void loadEmail(selected)}
       onRecordChanged={() => void refreshAll()}
       onOpenDetail={layout === 'wide' ? undefined : () => setDetailOpen(true)}
+      compact={layout === 'narrow'}
+      job={selected.currentJob ? (jobs.find((j) => j.id === selected.currentJob?.id) ?? null) : null}
+      reps={reps}
+      canEditStage={role?.isAdmin === true}
+      onAppointmentsChanged={() => void loadAppointments(selected)}
+      onEstimateReady={onEstimateReady}
       ownerNote={(() => {
         // Working someone else's lead: say whose it is, and whose number it texts from.
         const owner = selected.kind === 'lead' ? selected.lead?.assigned_to?.toLowerCase() : null;
@@ -888,42 +1071,40 @@ export function CrmWorkspace() {
   }
 
   // Narrow: one column at a time. The board scrolls sideways on its own.
+  // Back is a ≥ 44 pt header row, plus a left-edge swipe on the phone
+  // (2026-12-07; it was a 13 pt text link).
   if (kind === 'jobs') {
     return (
-      <View style={styles.single}>
-        <Pressable onPress={() => setKind('all')} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-          <Ionicons name="chevron-back" size={16} color={hubColors.crm.fg} />
-          <Text style={styles.backText}>All records</Text>
-        </Pressable>
-        <View style={styles.single}>{boardPane}</View>
-      </View>
+      <EdgeSwipeBack onBack={() => setKind('all')}>
+        <View style={styles.single}>
+          <BackHeader onPress={() => setKind('all')} title="Jobs board" />
+          <View style={styles.single}>{boardPane}</View>
+        </View>
+      </EdgeSwipeBack>
     );
   }
   if (prospectForm) {
     return (
-      <View style={styles.single}>
-        <Pressable onPress={() => setAddingProspect(false)} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-          <Ionicons name="chevron-back" size={16} color={hubColors.crm.fg} />
-          <Text style={styles.backText}>All records</Text>
-        </Pressable>
-        <View style={styles.single}>{prospectForm}</View>
-      </View>
+      <EdgeSwipeBack onBack={() => setAddingProspect(false)}>
+        <View style={styles.single}>
+          <BackHeader onPress={() => setAddingProspect(false)} title="New prospect" />
+          <View style={styles.single}>{prospectForm}</View>
+        </View>
+      </EdgeSwipeBack>
     );
   }
   if (!selected) return <View style={styles.single}>{listColumn}</View>;
   // In the details, its own "Back to conversation" is the one way back
-  // (Carson, 2026-10-09: two back buttons stacked read as clutter).
+  // (Carson, 2026-10-09: two back buttons stacked read as clutter); the edge
+  // swipe there goes back to the conversation.
   const inDetail = detailOpen && detail !== null;
   return (
-    <View style={styles.single}>
-      {inDetail ? null : (
-        <Pressable onPress={() => setSelectedKey(null)} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-          <Ionicons name="chevron-back" size={16} color={hubColors.crm.fg} />
-          <Text style={styles.backText}>All records</Text>
-        </Pressable>
-      )}
-      <View style={styles.single}>{inDetail ? detail : center}</View>
-    </View>
+    <EdgeSwipeBack onBack={inDetail ? () => setDetailOpen(false) : backToList}>
+      <View style={styles.single}>
+        {inDetail ? null : <BackHeader onPress={backToList} />}
+        <View style={styles.single}>{inDetail ? detail : center}</View>
+      </View>
+    </EdgeSwipeBack>
   );
 }
 
@@ -943,6 +1124,8 @@ const styles = StyleSheet.create({
   assignChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   assignChip: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: hubColors.crm.bg },
   assignChipOn: { backgroundColor: hubColors.crm.fg },
+  // Phone: 44 pt targets (2026-12-07).
+  assignChipLarge: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.md, justifyContent: 'center', alignItems: 'center' },
   assignChipText: { color: hubColors.crm.deep, fontSize: 12, fontWeight: '700' },
   assignChipTextOn: { color: colors.white },
   assignGo: {
@@ -968,8 +1151,18 @@ const styles = StyleSheet.create({
   centerBody: { color: colors.inkSoft, fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 18, maxWidth: 360 },
   retry: { marginTop: spacing.sm, backgroundColor: colors.sun, borderRadius: 999, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   retryText: { color: colors.textOnAction, fontSize: 13, fontWeight: '800' },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: spacing.sm, paddingHorizontal: spacing.md },
-  backText: { color: hubColors.crm.fg, fontSize: 13, fontWeight: '700' },
+  backBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    paddingRight: spacing.md,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44, minWidth: 44, paddingLeft: spacing.sm, paddingRight: spacing.md },
+  backText: { color: hubColors.crm.fg, fontSize: 16, fontWeight: '700' },
+  backTitle: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '800', textAlign: 'right' },
   pressed: { opacity: 0.6 },
 
   // ---- Jobs lens ----

@@ -31,7 +31,7 @@ import { getSessionEmail } from '@/lib/clock';
 import { fetchUnreadCount } from '@/lib/comms';
 import { fetchJobs, fetchScheduleEntries } from '@/lib/data';
 import { todayISO } from '@/lib/dates';
-import { HUBS } from '@/lib/hub';
+import { ASSISTANT_ENTRY, HUBS } from '@/lib/hub';
 import { type Job } from '@/lib/types';
 import { registerPushToken, scheduleJobReminders } from '@/lib/notifications';
 import { registerForIncomingCalls } from '@/lib/voice';
@@ -94,8 +94,8 @@ export default function HomeScreen() {
     };
   }, []);
 
-  // The root layout's `<StatusBar style="light" />` suits the cactus band and
-  // the charcoal page alike, so there is no per-screen status-bar flip here.
+  // The root StatusBar is dark (cream page); HomeHeader mounts a light one
+  // over its emerald band while this screen is focused.
 
   useFocusEffect(
     useCallback(() => {
@@ -202,6 +202,22 @@ export default function HomeScreen() {
                 />
               </Card>
             </FadeInUp>
+
+            {/* The voice assistant (build 43) — admins only. */}
+            {isAdmin ? (
+              <FadeInUp index={0}>
+                <Card padded={false}>
+                  <ListRow
+                    icon={ASSISTANT_ENTRY.icon}
+                    iconColor={hubColors.systems.fg}
+                    iconBackground={hubColors.systems.bg}
+                    title={ASSISTANT_ENTRY.title}
+                    subtitle="Hold the mic button (bottom right) to talk, or tap here"
+                    onPress={() => router.push(ASSISTANT_ENTRY.href)}
+                  />
+                </Card>
+              </FadeInUp>
+            ) : null}
 
             <View style={styles.section}>
               <SectionHeader title="Hubs" subtitle="Everything in the app, five doors" />

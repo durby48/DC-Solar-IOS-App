@@ -40,7 +40,7 @@ export default function InboxScreen() {
               hitSlop={8}
               accessibilityLabel="Messaging settings"
               style={({ pressed }) => pressed && styles.pressed}>
-              <Ionicons name="settings-outline" size={20} color={colors.ocean} />
+              <Ionicons name="settings-outline" size={20} color={colors.textOnDark} />
             </Pressable>
           ),
         }}

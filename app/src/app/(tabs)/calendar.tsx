@@ -420,7 +420,7 @@ export default function CalendarScreen() {
                                     ? colors.textInverse
                                     : day.inMonth
                                       ? colors.textPrimary
-                                      : colors.borderStrong
+                                      : colors.textMuted
                                 }>
                                 {day.dayNum}
                               </AppText>

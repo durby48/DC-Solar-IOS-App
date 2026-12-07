@@ -202,7 +202,7 @@ export default function CustomerScreen() {
     <Screen contentContainerStyle={styles.container}>
       <View style={styles.hero}>
         <View style={styles.badge}>
-          <Ionicons name="sunny" size={30} color={colors.accentAction} />
+          <Ionicons name="sunny" size={30} color={colors.accentBrass} />
         </View>
         <AppText variant="title" align="center">
           Welcome{name ? `, ${name}` : ''}

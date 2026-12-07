@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 18,
-    backgroundColor: 'rgba(42,38,35,0.55)',
+    backgroundColor: 'rgba(255,253,247,0.55)',
   },
   ticker: {
     paddingVertical: spacing.sm,

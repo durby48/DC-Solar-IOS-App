@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   minimizeText: { color: colors.textOnDark, fontFamily: fonts.bold, fontSize: 13 },
-  from: { color: colors.oliveDeep, fontFamily: fonts.medium, fontSize: 13, letterSpacing: 0.3 },
+  from: { color: colors.textOnDarkSoft, fontFamily: fonts.medium, fontSize: 13, letterSpacing: 0.3 },
   who: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg },
   avatarWrap: { width: 104, height: 104, alignItems: 'center', justifyContent: 'center' },
   numberAvatar: {
@@ -388,12 +388,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   name: { color: colors.textOnDark, fontFamily: fonts.display, fontSize: 30, textAlign: 'center' },
-  number: { color: colors.oliveDeep, fontFamily: fonts.medium, fontSize: 15 },
+  number: { color: colors.textOnDarkSoft, fontFamily: fonts.medium, fontSize: 15 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
   status: { color: colors.textOnDark, fontFamily: fonts.semibold, fontSize: 18, fontVariant: ['tabular-nums'] },
-  statusFailed: { color: colors.sun },
+  statusFailed: { color: colors.brassOnDark },
   detail: {
-    color: colors.oliveDeep,
+    color: colors.textOnDarkSoft,
     fontFamily: fonts.medium,
     fontSize: 13,
     textAlign: 'center',
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
   },
   /** An engaged control (mute, speaker) lights up tan, with the dark action glyph. */
   controlCircleActive: { backgroundColor: colors.sun },
-  controlLabel: { color: colors.oliveDeep, fontFamily: fonts.medium, fontSize: 12 },
+  controlLabel: { color: colors.textOnDarkSoft, fontFamily: fonts.medium, fontSize: 12 },
   endButton: {
     width: 76,
     height: 76,

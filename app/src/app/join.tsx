@@ -98,7 +98,7 @@ export default function JoinScreen() {
       <Stack.Screen options={{ title: 'DC Solar', headerShown: false }} />
       <View style={styles.center}>
         <Card style={styles.card}>
-          <Ionicons name="sunny" size={36} color={colors.sun} />
+          <Ionicons name="sunny" size={36} color={colors.accentBrass} />
           {phase.kind === 'checking' ? (
             <ActivityIndicator color={colors.ocean} />
           ) : phase.kind === 'bad' ? (

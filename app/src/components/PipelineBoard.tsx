@@ -683,7 +683,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   countPill: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.65)',
     borderRadius: radii.pill,
     minWidth: 24,
     paddingHorizontal: spacing.xs + 2,
@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.75)',
     paddingHorizontal: spacing.sm,
     height: 24,
   },
@@ -822,7 +822,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.75)',
   },
   moveGlyph: {
     fontSize: 18,

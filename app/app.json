@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "dcsolarkc",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.dcsolarkc.fieldapp",
       "appleTeamId": "E4B2Y6BWCH",
@@ -21,7 +21,7 @@
         "NSLocationWhenInUseUsageDescription": "DC Solar uses your location to stamp clock-in and clock-out punches for accurate job records.",
         "NSCameraUsageDescription": "DC Solar uses the camera to take job photos and receipt pictures.",
         "NSPhotoLibraryUsageDescription": "DC Solar uses your photo library to attach job photos and receipts.",
-        "NSMicrophoneUsageDescription": "DC Solar uses the microphone to place calls to customers from the DC Solar business number.",
+        "NSMicrophoneUsageDescription": "DC Solar uses the microphone to place calls to customers from the DC Solar business number, and to hear you when you hold the assistant's mic button.",
         "UIBackgroundModes": [
           "audio",
           "voip"
@@ -34,7 +34,7 @@
         "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F6F0E1",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -50,7 +50,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#1E1C1A",
+          "backgroundColor": "#F6F0E1",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
@@ -85,6 +85,13 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.746927911368-kq2d49b1amnetvh3q1tu1eo7ir74m8cc"
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "DC Solar uses the microphone to place calls to customers from the DC Solar business number, and to hear you when you hold the assistant's mic button.",
+          "speechRecognitionPermission": "DC Solar turns what you say to the assistant into text, on your iPhone when it can, so it can answer you."
+        }
       ]
     ],
     "experiments": {
@@ -114,7 +121,7 @@
         }
       }
     },
-    "runtimeVersion": "6",
+    "runtimeVersion": "7",
     "updates": {
       "url": "https://u.expo.dev/c1bf33f2-33a6-4730-9fb3-4b98405c2c82"
     }

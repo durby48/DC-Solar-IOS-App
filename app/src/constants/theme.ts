@@ -1,48 +1,52 @@
 /**
- * DC Solar KC brand theme — "Sonoran dusk" (2026-09-12 dark overhaul).
+ * DC Solar KC brand theme — "Cream & emerald" (2026-12-07 light overhaul,
+ * native build 43). Replaces the 2026-09-12 dark "Sonoran dusk" palette.
  *
- * The app is DARK: a warm brown-charcoal page, a slightly lifted charcoal
- * card, and desert pastels for everything that carries meaning — desert tan
- * for the thing you tap, soft terracotta for danger, cactus sage for the brand
- * lead, and dusty rose / sky / ochre / sage / eucalyptus for the five hubs.
- * Nothing neon: every accent is a mid-lightness pastel that reads on charcoal
- * without glare, which is the point of a dark palette on a phone used outdoors.
+ * The app is LIGHT: a warm cream page, an almost-white card, dark emerald for
+ * the brand grounds (the Home band, headers, the plaque, the call screen) and
+ * brass for the thing you tap. Meaning is carried by muted jewel tones —
+ * oxblood, navy, brass, olive, teal for the five hubs; slate, indigo, plum,
+ * teal, steel blue, brass, terracotta, leaf and emerald for the pipeline
+ * stages — each as a pale fill with dark text. Nothing neon.
  *
- * HOW THE NAMES SURVIVED THE FLIP. Screens reference the literal names
+ * HOW THE NAMES SURVIVED TWO FLIPS. Screens reference the literal names
  * (`cream`, `ink`, `white`, `olive`…) about 1,500 times, so the NAMES stayed
- * and the VALUES moved to the dark-mode role each name was already playing:
+ * and the VALUES moved — dark in September, back to light semantics now:
  *
- *   cream / canvas / surfaceAlt   the page
- *   card / surface                a raised card
- *   surfaceSunk                   a well or input INSIDE a card (lighter, the
- *                                 way iOS dark mode lifts a field)
- *   ink / inkSoft / textMuted     light body / supporting / quiet text
- *   white / textOnDark            still #FFFFFF — text on the few solid dark
- *                                 grounds and on danger badges
- *   <hue>Soft / <hue>Tint         a dark tinted chip fill
- *   <hue>                         the pastel: icons, edges, text on charcoal
- *   <hue>Deep                     a LIGHTER pastel — the high-contrast text on
- *                                 <hue>Soft. It is not a ground any more.
+ *   cream / canvas / surfaceAlt   the page (cream)
+ *   card / surface                a raised card (near-white)
+ *   surfaceSunk                   a well or input INSIDE a card (a shade
+ *                                 darker cream, the way iOS light mode does it)
+ *   ink / inkSoft / textMuted     dark body / supporting / quiet text
+ *   white / textOnDark            #FFFFFF / #FFFDF7 — text on the solid dark
+ *                                 grounds (emerald, hub grounds) and on badges
+ *   <hue>Soft / <hue>Tint         a pale tinted chip fill
+ *   <hue>                         the jewel tone: icons, edges, text on cream,
+ *                                 AND a solid fill under `textInverse`
+ *   <hue>Deep                     a DARKER variant — text on <hue>Soft
  *
- * Three things could not survive by renaming alone and got NEW tokens:
- *   textInverse    dark text for anything sitting ON a pastel fill — a
- *                  selected chip, an ocean pill, a hub-tinted FAB.
- *   textOnAction   dark text on the tan action pill (`sun` / `accentAction`).
- *   oliveGround and hub*Ground — the solid dark grounds that `oliveDeep` and
- *                  `hub*Deep` used to be, for the surfaces that carry white
- *                  text: the on-clock card, the plaque, `Card tone="olive"`.
+ * The tokens added for the dark flip keep their JOB, so the call sites that
+ * use them stay right without edits:
+ *   textInverse    text for anything sitting ON a <hue> fill — a selected
+ *                  chip, an ocean pill, a hub-coloured FAB. LIGHT now.
+ *   textOnAction   dark text on the brass action pill (`sun` / `accentAction`).
+ *   oliveGround and hub*Ground — the solid dark grounds for white text.
+ *   textOnDarkSoft / brassOnDark (new) — the quieter text and the brass
+ *                  accent ON emerald; `oliveDeep` and `sun` are too dark there.
  *
  * Never delete a key here; screens across the app reference them.
  *
- * CONTRAST RULES (measured; page #1E1C1A, card #2A2623):
- *   • ink / textPrimary on the card — 13.6:1. inkSoft 6.4:1. textMuted 4.5:1.
- *   • Every pastel (`ocean`, `olive`, the hub `fg`s, the accent ramp) is
- *     4.9:1 or better on the card, so it is safe as text and as icons.
- *   • textOnAction on sun — 8.4:1. NEVER ink on sun: ink is LIGHT now.
- *   • textInverse on any pastel fill — 5:1 or better. NEVER white on a pastel.
- *   • white / textOnDark on oliveGround, surfaceInverse, hub*Ground — 8:1+.
- *   • danger carries WHITE only on icon badges (3.2:1, the number is
- *     redundant with the dot); danger BUTTONS and chips take textInverse.
+ * CONTRAST RULES (measured; page #F6F0E1, card #FFFDF7, emerald #0F4D3A —
+ * re-run the numbers if you move a value):
+ *   • ink on the page 13:1; inkSoft 8:1; textMuted 4.9:1 (4.5:1 on surfaceSunk).
+ *   • Every <hue> and hub `fg` is 4.5:1+ on the page AND under textInverse,
+ *     so it is safe as text, as an icon and as a chip fill.
+ *   • <hue>Deep on <hue>Soft — 7:1+.
+ *   • textOnAction on sun (brass fill) — 6.4:1. NEVER white on brass (2.4:1).
+ *     Brass AS TEXT is `amber` / `accentBrass` (#7A5C22), never `sun`.
+ *   • textOnDark / textInverse on oliveGround — 9.6:1; brassOnDark 5.7:1;
+ *     textOnDarkSoft 7:1. NEVER oliveDeep or ink on emerald.
+ *   • danger carries WHITE on badges and buttons (6.8:1).
  *   • Hairlines on top of oliveGround use `oliveLine`, not `line` / `tan`.
  *
  * Type never carries `fontFamily` AND `fontWeight` in the same style object:
@@ -58,161 +62,177 @@
 import type { TextStyle } from 'react-native';
 
 export const colors = {
-  // ---- brand core (names kept; values are the dark roles) ----
-  /** The page. Warm brown-charcoal. */
-  cream: '#1E1C1A',
-  /** Desert tan — the thing you tap. Carries `textOnAction`, never ink. */
-  sun: '#D8B98A',
-  /** Dark tan tint: a chip or banner fill under ink text. */
-  sunLight: '#3F3628',
-  /** Pastel sky blue: links, back arrows, Pending Install. */
-  ocean: '#8DA9BD',
-  sky: '#A9C0D0',
-  skySoft: '#2C3238',
+  // ---- brand core (names kept; values are the light roles) ----
+  /** The page. Warm cream. */
+  cream: '#F6F0E1',
+  /** Brass — the thing you tap, as a FILL. Carries `textOnAction`, never white. Not a text colour: use `accentBrass`. */
+  sun: '#C9A55C',
+  /** Pale brass tint: a chip or banner fill under ink text. */
+  sunLight: '#F3E7C9',
+  /** Steel blue: links, back arrows, Pending Install. */
+  ocean: '#2D5F86',
+  sky: '#4F7A99',
+  skySoft: '#E2EBF2',
   /** Hairline. */
-  tan: '#3D3833',
-  /** Body text. */
-  ink: '#EFE7DC',
-  inkSoft: '#B8AD9F',
+  tan: '#E3D9C3',
+  /** Body text. Deep green-black. */
+  ink: '#1F2A24',
+  inkSoft: '#3E4A42',
   /** Pure white: text on danger badges and on the solid dark grounds. */
   white: '#FFFFFF',
-  card: '#2A2623',
-  /** Soft terracotta. Text on the card (4.4:1) and the fill for badges. */
-  danger: '#D4776A',
-  /** Muted cactus green. 4.8:1 as text on the card. */
-  success: '#67A47C',
+  card: '#FFFDF7',
+  /** Oxblood red. Text on cream (6:1) and the fill under white for badges. */
+  danger: '#9C3B2E',
+  /** Leaf green — deliberately yellower than the emerald brand. */
+  success: '#2F6B2C',
 
-  // ---- olive (cactus) core ----
-  // Contrast figures are measured against the card (#2A2623):
-  //   olive       #A9B894 — 7.9:1, the sage that leads the brand
-  //   oliveMid    #8FA37C — 5.2:1, icons and secondary sage
-  //   oliveDeep   #C4D0B3 — 10.2:1, text on oliveSoft; NOT a ground now
-  //   oliveSoft   #2E3A2B — tinted chip fill
-  //   oliveTint   #262D24 — faintest wash
-  //   oliveGround #34402F — the solid cactus ground under white / ink text
-  //   oliveLine   rgba(239,231,220,0.14) — hairline ON TOP of oliveGround
-  olive: '#A9B894',
-  oliveMid: '#8FA37C',
-  oliveDeep: '#C4D0B3',
-  oliveSoft: '#2E3A2B',
-  oliveTint: '#262D24',
-  oliveLine: 'rgba(239,231,220,0.14)',
-  /** The one solid cactus ground: the Home band, the plaque, the call screen. */
-  oliveGround: '#34402F',
+  // ---- olive (emerald) core ----
+  // Contrast figures are measured against the page (#F6F0E1):
+  //   olive       #0F4D3A — 9:1, the emerald that leads the brand
+  //   oliveMid    #2E6E57 — 5.3:1, icons and secondary green
+  //   oliveDeep   #0A3528 — darker emerald, text on oliveSoft
+  //   oliveSoft   #DFECE4 — tinted chip fill
+  //   oliveTint   #EDF3EC — faintest wash
+  //   oliveGround #0F4D3A — the solid emerald ground under white text
+  //   oliveLine   rgba(255,253,247,0.18) — hairline ON TOP of oliveGround
+  olive: '#0F4D3A',
+  oliveMid: '#2E6E57',
+  oliveDeep: '#0A3528',
+  oliveSoft: '#DFECE4',
+  oliveTint: '#EDF3EC',
+  oliveLine: 'rgba(255,253,247,0.18)',
+  /** The one solid emerald ground: the Home band, the plaque, the call screen. */
+  oliveGround: '#0F4D3A',
 
   // ---- accent ramp ----
-  // <name>      the pastel — text, icons, edges on charcoal
-  // <name>Soft  the dark tinted fill behind it
-  // <name>Deep  a lighter pastel: the text that sits ON <name>Soft
-  teal: '#79A8A0',
-  tealSoft: '#263230',
-  tealDeep: '#A6C8C1',
+  // <name>      the jewel tone — text, icons, edges on cream; fill under textInverse
+  // <name>Soft  the pale tinted fill behind it
+  // <name>Deep  a darker variant: the text that sits ON <name>Soft
+  teal: '#1F6B68',
+  tealSoft: '#DCEDEB',
+  tealDeep: '#134846',
 
-  indigo: '#8E9BC9',
-  indigoSoft: '#2B2E3B',
-  indigoDeep: '#B3BCDC',
+  indigo: '#3D4A8F',
+  indigoSoft: '#E3E6F4',
+  indigoDeep: '#283166',
 
-  violet: '#A99BC7',
-  violetSoft: '#312D3A',
-  violetDeep: '#C6BCDB',
+  violet: '#5E4A86',
+  violetSoft: '#ECE6F3',
+  violetDeep: '#3F315C',
 
-  coral: '#D39A80',
-  coralSoft: '#3B2E27',
-  coralDeep: '#E4B8A4',
+  coral: '#A4492F',
+  coralSoft: '#F6E2D9',
+  coralDeep: '#6E2F1E',
 
-  rose: '#C98DA1',
-  roseSoft: '#3A2B32',
-  roseDeep: '#DCAFBE',
+  rose: '#8E3B5A',
+  roseSoft: '#F4E2E8',
+  roseDeep: '#5F263C',
 
-  amber: '#D4B07E',
-  amberSoft: '#3B3427',
-  amberDeep: '#E5C99F',
+  amber: '#7A5C22',
+  amberSoft: '#F3E7C9',
+  amberDeep: '#553F15',
 
-  lime: '#A3B87E',
-  limeSoft: '#30352A',
-  limeDeep: '#C0D09F',
+  lime: '#556B1F',
+  limeSoft: '#E9EED7',
+  limeDeep: '#39481A',
 
-  mint: '#8FBFA3',
-  mintSoft: '#293630',
-  mintDeep: '#B0D5BF',
+  mint: '#3A7440',
+  mintSoft: '#E1EFDF',
+  mintDeep: '#24502A',
 
-  slate: '#9AA5AB',
-  slateSoft: '#2F3235',
-  slateDeep: '#B9C2C7',
+  slate: '#4A5A66',
+  slateSoft: '#E5E9EC',
+  slateDeep: '#2F3B44',
 
   // ---- surfaces ----
   /** Page background alias. */
-  canvas: '#1E1C1A',
+  canvas: '#F6F0E1',
   /** Hairline / divider that reads softer than tan on the card. */
-  line: '#3A3531',
+  line: '#E6DDC9',
 
   // ---- semantic aliases ----
   // Same values as the literals above, named for the JOB rather than the hue.
   // New code should use these; old code keeps working untouched.
   /** A raised thing sitting on the page: cards, rows, sheets. */
-  surface: '#2A2623',
+  surface: '#FFFDF7',
   /** The page itself. */
-  surfaceAlt: '#1E1C1A',
-  /** A well or input inside a card — LIFTED, the way iOS dark mode does it. */
-  surfaceSunk: '#332E2A',
-  /** Solid cactus ground for white text: the call screen, Card "olive". */
-  surfaceInverse: '#34402F',
+  surfaceAlt: '#F6F0E1',
+  /** A well or input inside a card — a shade darker than the page. */
+  surfaceSunk: '#EFE7D3',
+  /** Solid emerald ground for white text: the call screen, Card "olive". */
+  surfaceInverse: '#0F4D3A',
   /** Body and heading copy. */
-  textPrimary: '#EFE7DC',
+  textPrimary: '#1F2A24',
   /** Supporting copy: subtitles, row second lines. */
-  textSecondary: '#B8AD9F',
+  textSecondary: '#3E4A42',
   /** The quietest legible text — timestamps, footnotes, disabled labels. */
-  textMuted: '#9A9083',
+  textMuted: '#5E6B62',
   /** Anything written on oliveGround / surfaceInverse / a hub ground. */
-  textOnDark: '#FFFFFF',
-  /** Dark text for anything that sits ON a pastel fill. */
-  textInverse: '#1E1C1A',
+  textOnDark: '#FFFDF7',
+  /** Light text for anything that sits ON a <hue> fill (selected chip, pill, FAB). */
+  textInverse: '#FFFDF7',
   /** Muted dark text on a LIGHT panel (the sign-in inputs over the art). */
-  textInverseMuted: '#6B5D4F',
-  /** Dark text on the tan action pill. Never use ink there. */
-  textOnAction: '#2A2218',
+  textInverseMuted: '#5E6B62',
+  /** Dark text on the brass action pill. Never white there. */
+  textOnAction: '#1F2A24',
   /** Default hairline between rows. */
-  border: '#3A3531',
+  border: '#E6DDC9',
   /** Visible outline: input rings, secondary buttons, card edges. */
-  borderStrong: '#4B4540',
-  /** The brand's lead color — sage. Icons, eyebrows, Complete. */
-  accentPrimary: '#A9B894',
-  /** The thing you tap. Tan, and it always carries `textOnAction`. */
-  accentAction: '#D8B98A',
+  borderStrong: '#CFC2A5',
+  /** The brand's lead color — emerald. Icons, eyebrows, headers, Complete. */
+  accentPrimary: '#0F4D3A',
+  /** The thing you tap. Brass, and it always carries `textOnAction`. */
+  accentAction: '#C9A55C',
   /** Links and back arrows stay ocean, the way the app already reads. */
-  accentLink: '#8DA9BD',
+  accentLink: '#2D5F86',
   /** Tinted ground for a destructive card or an error row. */
-  dangerSoft: '#3B2724',
+  dangerSoft: '#F6E3DE',
+
+  // ---- added 2026-12-07 (light overhaul) ----
+  /** Brass AS TEXT or an icon on cream / card (5.5:1). `sun` is the fill. */
+  accentBrass: '#7A5C22',
+  /** Quieter text ON emerald (oliveGround / surfaceInverse): 7:1. */
+  textOnDarkSoft: '#CFE0D5',
+  /** The brass accent ON emerald — eyebrows, chevrons, icons (5.7:1). */
+  brassOnDark: '#E0C27E',
+  /** Pale tinted fill for a success banner or chip. */
+  successSoft: '#E1EFDF',
 
   // ---- hub colours ----
-  // One pastel per Home hub, on the hub tile, its icon, the colour edge around
-  // the tile and the section eyebrow. `Soft` is the tinted icon square,
-  // `Deep` the text on that square, `Ground` the solid fill under white text.
-  /** CRM — customers, leads, email, phone, sales. Dusty rose. */
-  hubCrm: '#B98A9E',
-  hubCrmSoft: '#3A2F33',
-  hubCrmDeep: '#D0A9BA',
-  hubCrmGround: '#5A424E',
-  /** Pipeline — the job board. Sky. */
-  hubPipeline: '#8DA9BD',
-  hubPipelineSoft: '#2E3338',
-  hubPipelineDeep: '#ACC1D1',
-  hubPipelineGround: '#3B4F5E',
-  /** Operations — calendar and schedule. Ochre. */
-  hubOperations: '#CFA46F',
-  hubOperationsSoft: '#3B3427',
-  hubOperationsDeep: '#E0C08F',
-  hubOperationsGround: '#66502F',
-  /** Human Resources — hours, paystubs, time off, cards, employees. Sage. */
-  hubHr: '#8FA37C',
-  hubHrSoft: '#31352C',
-  hubHrDeep: '#B0C29E',
-  hubHrGround: '#3C4A34',
-  /** Systems Management — financials, security, monitoring, receipts. Eucalyptus. */
-  hubSystems: '#7FA89B',
-  hubSystemsSoft: '#2C3531',
-  hubSystemsDeep: '#A3C4B9',
-  hubSystemsGround: '#2F4A43',
+  // One jewel tone per Home hub, on the hub tile, its icon, the colour edge
+  // around the tile and the section eyebrow. `Soft` is the pale icon square,
+  // `Deep` the text on that square, `Ground` the solid fill under white text,
+  // `Bright` the lighter tone that reads ON emerald (the Home band stripe).
+  /** CRM — customers, leads, email, phone, sales. Oxblood rose. */
+  hubCrm: '#8C3B47',
+  hubCrmSoft: '#F5E3E4',
+  hubCrmDeep: '#5E2530',
+  hubCrmGround: '#6E2A36',
+  hubCrmBright: '#E7A3AC',
+  /** Pipeline — the job board. Navy. */
+  hubPipeline: '#2B4C74',
+  hubPipelineSoft: '#E2E9F2',
+  hubPipelineDeep: '#1C3352',
+  hubPipelineGround: '#1F3A5A',
+  hubPipelineBright: '#9DBBDD',
+  /** Operations — calendar and schedule. Brass. */
+  hubOperations: '#7A5C22',
+  hubOperationsSoft: '#F3E7C9',
+  hubOperationsDeep: '#553F15',
+  hubOperationsGround: '#5E4517',
+  hubOperationsBright: '#E0C27E',
+  /** Human Resources — hours, paystubs, time off, cards, employees. Olive. */
+  hubHr: '#556B1F',
+  hubHrSoft: '#E9EED7',
+  hubHrDeep: '#39481A',
+  hubHrGround: '#3E5016',
+  hubHrBright: '#C3D58E',
+  /** Systems Management — financials, security, monitoring, receipts. Teal. */
+  hubSystems: '#1D6670',
+  hubSystemsSoft: '#DDEDEE',
+  hubSystemsDeep: '#124750',
+  hubSystemsGround: '#154D55',
+  hubSystemsBright: '#8FD0D6',
 } as const;
 
 export const spacing = {
@@ -232,9 +252,9 @@ export const radii = {
 } as const;
 
 /**
- * Shadows are BLACK, not ink — ink is light now and a light shadow reads as a
- * glow. The opacities are higher than the light palette's because a shadow
- * has to work harder to separate charcoal from charcoal.
+ * Shadows are a warm green-black at LOW opacity — on cream a black shadow at
+ * the dark palette's 0.3–0.5 reads as dirt. Cards also carry a `line` border
+ * in most places, so the shadow only has to suggest lift.
  */
 export const shadows = {
   /**
@@ -242,37 +262,37 @@ export const shadows = {
    * to separate from the page without reading as a card.
    */
   subtle: {
-    shadowColor: '#000000',
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    shadowColor: '#2A2414',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
   card: {
-    shadowColor: '#000000',
-    shadowOpacity: 0.32,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    shadowColor: '#2A2414',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   /** Lifted surface for headline cards (totals, clock). */
   raised: {
-    shadowColor: '#000000',
-    shadowOpacity: 0.42,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
+    shadowColor: '#2A2414',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
   },
   /**
    * The one surface allowed to float: the Home clock card overlapping the
    * header. Deliberately heavier than `raised` — use it once per screen.
    */
   hero: {
-    shadowColor: '#000000',
-    shadowOpacity: 0.5,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 14 },
-    elevation: 10,
+    shadowColor: '#2A2414',
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 9,
   },
 } as const;
 
@@ -280,9 +300,9 @@ export const shadows = {
 export type HubKey = 'crm' | 'pipeline' | 'operations' | 'hr' | 'systems';
 
 /**
- * fg = icon / edge / eyebrow (the pastel), bg = the tinted icon square,
- * deep = text on that square, ground = the solid fill under WHITE text.
- * Put `textInverse` on `fg`, never white.
+ * fg = icon / edge / eyebrow / text on cream (the jewel tone), bg = the pale
+ * icon square, deep = text on that square, ground = the solid fill under
+ * WHITE text. `textInverse` (light) or white both read on `fg`.
  */
 export const hubColors: Record<HubKey, { fg: string; bg: string; deep: string; ground: string }> = {
   crm: { fg: colors.hubCrm, bg: colors.hubCrmSoft, deep: colors.hubCrmDeep, ground: colors.hubCrmGround },
@@ -326,7 +346,7 @@ export const accentCycle = [
  * Cartoon-property art palettes (consumed by components/PropertyArt.tsx).
  * Each entry is one coherent "house look"; the component picks one
  * deterministically from the job id so a property always draws the same.
- * The art stays daylight — it sits under a dark readability scrim now.
+ * The art stays daylight — it sits under a light readability scrim.
  */
 export const artPalettes = [
   { sky: '#CDE8F7', siding: '#DCE3EA', trim: '#FFFFFF', roof: '#8C99A6', brick: '#C08A72' },
@@ -358,26 +378,27 @@ export const statusColors: Record<JobStatus, { bg: string; text: string; label: 
  * left-to-right without changing meaning.
  *
  * Contrast, so nobody has to guess:
- *   olive / oliveSky / ink / cream → ink or white text.
- *   sunrise                        → textOnAction ONLY (it is the tan pill).
- *   ocean                          → textInverse ONLY (it is a pastel).
- *   shimmer / scrimDown            → overlays, not text grounds.
+ *   olive / oliveSky   → textOnDark / white text (emerald grounds).
+ *   ink / cream        → ink text (light lifted surfaces).
+ *   sunrise            → textOnAction ONLY (it is the brass pill).
+ *   ocean              → textInverse ONLY (steel blue fill, light text).
+ *   shimmer / scrimDown → overlays, not text grounds.
  */
 export const gradients = {
-  /** The cactus header. Muted sage settling into the ground. */
-  olive: ['#3E4B37', '#34402F', '#2A3427'],
-  /** Cactus ground lifting into the pipeline sky — a hero surface. */
-  oliveSky: ['#2A3427', '#34402F', '#3B4F5E'],
-  /** Warm call-to-action fill: pale sand into desert tan. */
-  sunrise: ['#E2CBA3', '#D8B98A'],
-  /** Sky into ocean. Water-cool counterweight to the sun ramp. */
-  ocean: ['#A9C0D0', '#8DA9BD'],
+  /** The emerald header. Settles from a lifted green into the ground. */
+  olive: ['#155C46', '#0F4D3A', '#0B3F30'],
+  /** Emerald ground drifting into the pipeline navy — a hero surface. */
+  oliveSky: ['#0B3F30', '#0F4D3A', '#1F3A5A'],
+  /** Warm call-to-action fill: pale brass into brass. */
+  sunrise: ['#D8BA78', '#C9A55C'],
+  /** Steel blue. Water-cool counterweight to the brass ramp. */
+  ocean: ['#3A6D94', '#2D5F86'],
   /** Almost-flat page wash. Use to fake depth cheaply. */
-  cream: ['#1E1C1A', '#232019'],
-  /** Neutral lifted surface when cactus would be too loud. */
-  ink: ['#3D3833', '#2A2623'],
+  cream: ['#F6F0E1', '#F1E8D3'],
+  /** Neutral lifted surface when emerald would be too loud. */
+  ink: ['#FFFDF7', '#F3ECDB'],
   /** Skeleton sweep: transparent → highlight → transparent. */
-  shimmer: ['rgba(255,255,255,0)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0)'],
+  shimmer: ['rgba(255,253,247,0)', 'rgba(255,253,247,0.75)', 'rgba(255,253,247,0)'],
   /** Bottom-of-photo scrim so caption text stays readable over any image. */
   scrimDown: ['rgba(0,0,0,0)', 'rgba(0,0,0,0.66)'],
 } as const satisfies Record<string, readonly [string, string, ...string[]]>;

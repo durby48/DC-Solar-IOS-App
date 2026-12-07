@@ -10,7 +10,7 @@ import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
 import { Sora_800ExtraBold } from '@expo-google-fonts/sora/800ExtraBold';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -48,7 +48,7 @@ function WebBackButton() {
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as never))}
       hitSlop={8}
       style={({ pressed }) => [{ paddingRight: 12, opacity: pressed ? 0.6 : 1 }]}>
-      <Ionicons name="chevron-back" size={24} color={colors.ocean} />
+      <Ionicons name="chevron-back" size={24} color={colors.textOnDark} />
     </Pressable>
   );
 }
@@ -86,13 +86,12 @@ const FONT_FACES = {
   Inter_700Bold,
 };
 
-// Built on DefaultTheme with `dark: true` rather than importing DarkTheme:
-// expo-router does not re-export it, and every colour below is ours anyway.
-// The flag is what tells the navigators to pick their dark defaults for the
-// few things not listed here (the header blur, the modal backdrop).
+// Light navigation theme (2026-12-07 cream & emerald palette). Built on
+// DefaultTheme; every colour below is ours. `card` is the tab bars and any
+// bottom-tab header; the root Stack header is emerald via `headerStyle`.
 const appTheme = {
   ...DefaultTheme,
-  dark: true,
+  dark: false,
   colors: {
     ...DefaultTheme.colors,
     primary: colors.ocean,
@@ -105,6 +104,8 @@ const appTheme = {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_FACES);
+  const segments = useSegments();
+  const onTabs = segments[0] === '(tabs)';
 
   // A tapped notification — text, lead, task, job — opens the exact screen,
   // whether the app was open, in the background, or not running at all.
@@ -155,7 +156,10 @@ export default function RootLayout() {
        nothing on Android. */
     <GestureHandlerRootView style={styles.root}>
       <ThemeProvider value={appTheme}>
-        <StatusBar style="light" />
+        {/* Dark glyphs on the cream tabs; light over the emerald Stack headers,
+            the sign-in art and the call screen. Home's emerald band mounts its
+            own light StatusBar while focused (components/HomeHeader.tsx). */}
+        <StatusBar style={onTabs ? 'dark' : 'light'} />
         {/* Floats above every screen — login, tabs, job detail — because losing
             signal matters wherever you happen to be standing. */}
         <SafeAreaView edges={['top']} style={styles.bannerLayer} pointerEvents="box-none">
@@ -166,13 +170,13 @@ export default function RootLayout() {
         <DevViewFrame>
           <Stack
             screenOptions={{
-              headerStyle: { backgroundColor: colors.surface },
-              // Ocean-tinted plain back arrow (no route-name label); the title
-              // itself stays ink via headerTitleStyle below.
-              headerTintColor: colors.ocean,
+              // Emerald header, light title and plain back arrow (no
+              // route-name label). Header buttons on it use textOnDark.
+              headerStyle: { backgroundColor: colors.oliveGround },
+              headerTintColor: colors.textOnDark,
               headerBackButtonDisplayMode: 'minimal',
               headerBackTitle: '',
-              headerTitleStyle: { fontWeight: '700', color: colors.ink },
+              headerTitleStyle: { fontWeight: '700', color: colors.textOnDark },
               headerShadowVisible: false,
               contentStyle: { backgroundColor: colors.surfaceAlt },
               ...(Platform.OS === 'web' ? { headerLeft: () => <WebBackButton /> } : {}),
@@ -242,6 +246,8 @@ export default function RootLayout() {
                 Management) and the Gmail compose screen. */}
             <Stack.Screen name="hub/[key]" options={{ title: '' }} />
             <Stack.Screen name="inbox/compose" options={{ title: 'New Email' }} />
+            {/* The voice assistant (build 43, 2026-12-07) — admins; the screen checks. */}
+            <Stack.Screen name="assistant" options={{ title: 'Assistant' }} />
           </Stack>
           {/* Sales: the Keypad button + window, bottom-right on every screen; for
               anyone, the green way back to a live call (2026-10-09). */}

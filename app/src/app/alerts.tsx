@@ -109,7 +109,7 @@ export default function AlertsScreen() {
             <View style={styles.headerRight}>
               {unread > 0 ? (
                 <Pressable onPress={() => void markAll()} hitSlop={8}>
-                  <AppText variant="bodyStrong" color={colors.ocean}>
+                  <AppText variant="bodyStrong" color={colors.brassOnDark}>
                     Mark all read
                   </AppText>
                 </Pressable>
@@ -118,7 +118,7 @@ export default function AlertsScreen() {
                 onPress={() => router.push('/notifications' as never)}
                 hitSlop={8}
                 accessibilityLabel="Notification settings">
-                <Ionicons name="settings-outline" size={22} color={colors.ocean} />
+                <Ionicons name="settings-outline" size={22} color={colors.textOnDark} />
               </Pressable>
             </View>
           ),

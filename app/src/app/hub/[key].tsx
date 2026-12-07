@@ -45,7 +45,8 @@ export default function HubScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: hub.title, headerTintColor: accent.fg }} />
+      {/* The hub's own dark ground under the light title and back arrow. */}
+      <Stack.Screen options={{ title: hub.title, headerStyle: { backgroundColor: accent.ground } }} />
       <SectionHeader title={hub.title} subtitle={hub.subtitle} accent={accent.fg} />
       <View style={styles.grid}>
         {items.map((item, i) => {

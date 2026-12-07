@@ -71,10 +71,10 @@ const IS_WEB = Platform.OS === 'web';
 // every stop list in the theme is opaque on both ends because they are FILLS.
 // These two are overlays, so they are spelled out here rather than adding a
 // one-off key to the palette.
-// The transparent stop carries the SURFACE's own rgb (#2A2623) at zero alpha:
-// a transparent-white stop interpolates through a pale fringe on the way
-// down to charcoal.
-const CLEAR = 'rgba(42,38,35,0)';
+// The transparent stop carries the SURFACE's own rgb (#FFFDF7) at zero alpha:
+// a transparent-black stop would interpolate through a grey fringe on the way
+// up to cream.
+const CLEAR = 'rgba(255,253,247,0)';
 const FADE_TOP = [colors.surface, CLEAR] as const;
 const FADE_BOTTOM = [CLEAR, colors.surface] as const;
 /** Black at 45%, the same family as `gradients.scrimDown`. */

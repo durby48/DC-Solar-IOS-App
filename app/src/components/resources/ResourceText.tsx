@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, color: colors.ink, fontWeight: '500' },
   empty: { color: colors.inkSoft, fontSize: 14 },
   // Filled for this person: the brand's sun, bold, so the rep's eye finds it.
-  filled: { color: colors.sun, fontWeight: '800', backgroundColor: colors.amberSoft },
+  filled: { color: colors.accentBrass, fontWeight: '800', backgroundColor: colors.amberSoft },
   // Unknown: a coral blank the rep fills out loud.
   blank: { color: colors.coralDeep, fontWeight: '800', textDecorationLine: 'underline' },
   placeholder: { color: colors.inkSoft, fontWeight: '700' },

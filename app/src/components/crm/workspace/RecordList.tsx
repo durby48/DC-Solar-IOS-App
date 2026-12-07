@@ -1,15 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertsBell } from '@/components/AlertsBell';
 import { CustomerAvatar } from '@/components/CustomerAvatar';
+import { EditorSheet } from '@/components/contacts/EditorSheet';
+import { SheetRow, TOUCH, useKeyboardHeight } from '@/components/crm/workspace/RecordActions';
+import { tabBarHeight } from '@/constants/layout';
 import { colors, hubColors, radii, spacing } from '@/constants/theme';
 import { formatPhone } from '@/lib/comms';
 import { type RecordFilter, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { zipOf } from '@/lib/crmFilters';
 import { TEMPERATURE_META } from '@/lib/leadTemperature';
 import { type LeadStatus } from '@/lib/sales';
+import { useKeypadLift } from '@/lib/dialerWindow';
 import { hailWithin } from '@/lib/storms';
 
 /**
@@ -68,6 +74,11 @@ function shortAddress(r: WorkspaceRecord): string | null {
  * Prospects (leads nobody has contacted) · Leads (contacted onward) ·
  * Customers · Tasks; no Jobs lens. The add button reads "New prospect". Sign
  * out and Security live on the Sales Home (2026-10-06), not here.
+ *
+ * PHONE (`compact`, 2026-12-07): the search box moves to the BOTTOM, where
+ * a thumb reaches it, beside 44 pt filter / new / import buttons; the top
+ * keeps three lens chips plus "More" (a sheet with the rest). Rows swipe
+ * left for Call · Text · Contacted (native only; the web keeps plain rows).
  */
 
 export type ListMode = RecordFilter | 'tasks' | 'jobs';
@@ -83,6 +94,7 @@ function LensChip({
   onPress,
   hue = hubColors.crm,
   attention = false,
+  large = false,
 }: {
   label: string;
   selected: boolean;
@@ -90,6 +102,8 @@ function LensChip({
   hue?: { fg: string; bg: string; deep: string };
   /** Unselected but wants a look: the Tasks chip with something due. */
   attention?: boolean;
+  /** Phone: 44 pt tall. */
+  large?: boolean;
 }) {
   const bg = selected ? hue.fg : attention ? colors.amberSoft : hue.bg;
   const fg = selected ? colors.textInverse : attention ? colors.amberDeep : hue.deep;
@@ -98,7 +112,7 @@ function LensChip({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.lens, { backgroundColor: bg }, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.lens, large && styles.lensLarge, { backgroundColor: bg }, pressed && styles.pressed]}>
       <Text style={[styles.lensText, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
@@ -144,6 +158,11 @@ export function RecordList({
   ownerOf,
   unassignedCount,
   listHeader,
+  compact = false,
+  onCallRecord,
+  onTextRecord,
+  onMarkContacted,
+  notice = null,
 }: {
   records: WorkspaceRecord[];
   /** `prospects` / `working` split `leads` for the sales view. */
@@ -183,9 +202,27 @@ export function RecordList({
   unassignedCount?: number;
   /** Shown above the list (the Unassigned lens's bulk-assign bar). */
   listHeader?: ReactNode;
+  /** Phone layout (see the header comment). */
+  compact?: boolean;
+  /** Row swipe actions (phone). */
+  onCallRecord?: (record: WorkspaceRecord) => void;
+  onTextRecord?: (record: WorkspaceRecord) => void;
+  /** Leads still at New: mark them Contacted. */
+  onMarkContacted?: (record: WorkspaceRecord) => void;
+  /** A one-line result from a swipe action. */
+  notice?: string | null;
 }) {
   const searchRef = useRef<TextInput>(null);
   const listRef = useRef<FlatList<WorkspaceRecord>>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
+  // Phone: the bottom search row sits on the tab bar; when the keyboard is
+  // up, lift it by the part of the keyboard that is above the tab bar.
+  const keyboardLift = compact && keyboard > 0 ? Math.max(0, keyboard - tabBarHeight(insets.bottom)) : 0;
+  // Sales: the keypad button sits bottom-right; keep it off the search row.
+  useKeypadLift(compact && salesView && keyboard === 0 ? 56 : 0);
+  const swipeable = compact && Platform.OS !== 'web' && Boolean(onCallRecord || onTextRecord || onMarkContacted);
 
   // "/" anywhere on the page → the search box (web only).
   useEffect(() => {
@@ -226,12 +263,56 @@ export function RecordList({
   };
 
   const renderRow = ({ item }: { item: WorkspaceRecord }) => {
+    const row = renderRowBody(item);
+    if (!swipeable) return row;
+    return (
+      <ReanimatedSwipeable
+        friction={1.6}
+        rightThreshold={40}
+        overshootRight={false}
+        renderRightActions={(_progress, _translation, methods) => rowActions(item, methods)}>
+        {row}
+      </ReanimatedSwipeable>
+    );
+  };
+
+  const rowActions = (item: WorkspaceRecord, methods: SwipeableMethods) => {
+    const run = (fn?: (r: WorkspaceRecord) => void) => () => {
+      methods.close();
+      fn?.(item);
+    };
+    const canContact = item.kind === 'lead' && item.lead?.status === 'new' && Boolean(onMarkContacted);
+    return (
+      <View style={styles.swipeActions}>
+        {onCallRecord && item.phoneE164 ? (
+          <Pressable onPress={run(onCallRecord)} accessibilityLabel={`Call ${item.name}`} style={[styles.swipeAction, styles.swipeCall]}>
+            <Ionicons name="call" size={20} color={colors.textOnAction} />
+            <Text style={[styles.swipeText, styles.swipeTextOnAction]}>Call</Text>
+          </Pressable>
+        ) : null}
+        {onTextRecord && item.phoneE164 ? (
+          <Pressable onPress={run(onTextRecord)} accessibilityLabel={`Text ${item.name}`} style={[styles.swipeAction, styles.swipeTextBg]}>
+            <Ionicons name="chatbubble-ellipses" size={20} color={colors.textInverse} />
+            <Text style={[styles.swipeText, styles.swipeTextDark]}>Text</Text>
+          </Pressable>
+        ) : null}
+        {canContact ? (
+          <Pressable onPress={run(onMarkContacted)} accessibilityLabel={`Mark ${item.name} contacted`} style={[styles.swipeAction, styles.swipeContacted]}>
+            <Ionicons name="checkmark-done" size={20} color={colors.textInverse} />
+            <Text style={[styles.swipeText, styles.swipeTextDark]}>Contacted</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
+
+  const renderRowBody = (item: WorkspaceRecord) => {
     const selected = item.key === selectedKey;
     const unread = item.unread > 0;
     return (
       <Pressable
         onPress={() => onSelect(item)}
-        style={({ pressed }) => [styles.row, selected && styles.rowSelected, pressed && styles.rowPressed]}>
+        style={({ pressed }) => [styles.row, swipeable && styles.rowOpaque, selected && styles.rowSelected, pressed && styles.rowPressed]}>
         <View style={[styles.accent, selected && styles.accentSelected]} />
         <CustomerAvatar customer={{ id: item.id, name: item.name }} size={36} url={null} />
         <View style={styles.rowBody}>
@@ -297,36 +378,38 @@ export function RecordList({
     );
   };
 
-  return (
-    <View style={styles.column}>
-      <View style={styles.searchRow}>
+  const searchRow = (
+      <View style={[styles.searchRow, compact && styles.searchRowCompact]}>
         <Ionicons name="search" size={18} color={colors.inkSoft} />
         <TextInput
           ref={searchRef}
           value={search}
           onChangeText={onSearch}
           onKeyPress={(e) => onSearchKey(e.nativeEvent.key)}
-          placeholder={kind === 'tasks' ? 'Search tasks' : kind === 'jobs' ? 'Search the board' : 'Search name, phone, address, job #'}
+          placeholder={
+            kind === 'tasks' ? 'Search tasks' : kind === 'jobs' ? 'Search the board' : compact ? 'Search' : 'Search name, phone, address, job #'
+          }
           placeholderTextColor={colors.inkSoft}
           autoCapitalize="none"
           autoCorrect={false}
+          returnKeyType="search"
           style={styles.searchInput}
         />
         {search ? (
-          <Pressable onPress={() => onSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+          <Pressable onPress={() => onSearch('')} hitSlop={12} accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={18} color={colors.inkSoft} />
           </Pressable>
         ) : Platform.OS === 'web' ? (
           <Text style={styles.kbd}>/</Text>
         ) : null}
         {/* CRM alerts on the phone (2026-11-08): texts, leads, tasks, emails. */}
-        <AlertsBell color={hubColors.crm.fg} size={21} />
+        {compact ? null : <AlertsBell color={hubColors.crm.fg} size={21} />}
         {onNewLead ? (
           <Pressable
             onPress={onNewLead}
             hitSlop={6}
             accessibilityLabel={salesView ? 'New prospect' : 'New lead'}
-            style={({ pressed }) => [styles.newLead, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.newLead, compact && styles.roundLarge, pressed && styles.pressed]}>
             <Ionicons name="person-add-outline" size={19} color={hubColors.crm.fg} />
           </Pressable>
         ) : null}
@@ -335,7 +418,7 @@ export function RecordList({
             onPress={onFilter}
             hitSlop={6}
             accessibilityLabel={filterCount ? `Filter and sort, ${filterCount} on` : 'Filter and sort'}
-            style={({ pressed }) => [styles.newLead, filterCount > 0 && styles.filterOn, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.newLead, compact && styles.roundLarge, filterCount > 0 && styles.filterOn, pressed && styles.pressed]}>
             <Ionicons name="options-outline" size={19} color={filterCount > 0 ? colors.white : hubColors.crm.fg} />
             {filterCount > 0 ? <Text style={styles.filterBadge}>{filterCount}</Text> : null}
           </Pressable>
@@ -345,11 +428,89 @@ export function RecordList({
             onPress={onImport}
             hitSlop={6}
             accessibilityLabel="Import leads"
-            style={({ pressed }) => [styles.newLead, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.newLead, compact && styles.roundLarge, pressed && styles.pressed]}>
             <Ionicons name="cloud-upload-outline" size={19} color={hubColors.crm.fg} />
           </Pressable>
         ) : null}
       </View>
+  );
+
+  // Every lens this person has, in order — the wide row draws them all; the
+  // phone shows the first three and puts the rest in the More sheet.
+  const lensList: { key: ListMode; label: string; attention?: boolean; hue?: { fg: string; bg: string; deep: string } }[] = [
+    { key: 'all', label: `All ${total.customers + total.leads}` },
+    ...(salesView
+      ? [
+          { key: 'prospect' as ListMode, label: `Prospects ${total.prospects}` },
+          { key: 'working' as ListMode, label: `Leads ${total.working}` },
+          { key: 'customer' as ListMode, label: `Customers ${total.customers}` },
+        ]
+      : [
+          { key: 'customer' as ListMode, label: `Customers ${total.customers}` },
+          { key: 'lead' as ListMode, label: `Leads ${total.leads}` },
+        ]),
+    ...(unassignedCount !== undefined && (unassignedCount > 0 || kind === 'unassigned')
+      ? [{ key: 'unassigned' as ListMode, label: `Unassigned ${unassignedCount}`, attention: unassignedCount > 0 && kind !== 'unassigned' }]
+      : []),
+    ...(total.notInterested > 0 || kind === 'not_interested'
+      ? [{ key: 'not_interested' as ListMode, label: `Not interested ${total.notInterested}` }]
+      : []),
+    ...(tasksPane
+      ? [{ key: 'tasks' as ListMode, label: taskBadge ? `Tasks ${taskBadge}` : 'Tasks', attention: taskBadge > 0 && kind !== 'tasks' }]
+      : []),
+    ...(jobsLens ? [{ key: 'jobs' as ListMode, label: jobCount != null ? `Jobs ${jobCount}` : 'Jobs', hue: hubColors.pipeline }] : []),
+  ];
+  const topLenses = lensList.slice(0, 3);
+  const moreLenses = lensList.slice(3);
+  const moreSelected = moreLenses.find((l) => l.key === kind) ?? null;
+
+  const compactLenses = (
+    <View style={styles.compactTop}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.flexOne}
+        contentContainerStyle={styles.compactChips}
+        keyboardShouldPersistTaps="handled">
+        {topLenses.map((l) => (
+          <LensChip key={l.key} label={l.label} selected={kind === l.key} onPress={() => onKind(l.key)} large />
+        ))}
+        {moreLenses.length ? (
+          <LensChip
+            label={moreSelected ? `${moreSelected.label.split(' ')[0]} ▾` : 'More ▾'}
+            selected={moreSelected !== null}
+            attention={moreLenses.some((l) => l.attention)}
+            onPress={() => setMoreOpen(true)}
+            large
+          />
+        ) : null}
+      </ScrollView>
+      <View style={styles.bellBox}>
+        <AlertsBell color={hubColors.crm.fg} size={22} />
+      </View>
+      <EditorSheet visible={moreOpen} title="Show" onClose={() => setMoreOpen(false)}>
+        <View style={styles.moreList}>
+          {lensList.map((l) => (
+            <SheetRow
+              key={l.key}
+              label={l.label}
+              selected={kind === l.key}
+              dot={l.attention ? colors.amber : undefined}
+              onPress={() => {
+                setMoreOpen(false);
+                onKind(l.key);
+              }}
+            />
+          ))}
+        </View>
+      </EditorSheet>
+    </View>
+  );
+
+  return (
+    <View style={[styles.column, keyboardLift > 0 && { paddingBottom: keyboardLift }]}>
+      {compact ? compactLenses : searchRow}
+      {compact ? null : (
       <View style={styles.filters}>
         <LensChip label={`All ${total.customers + total.leads}`} selected={kind === 'all'} onPress={() => onKind('all')} />
         {salesView ? (
@@ -404,6 +565,7 @@ export function RecordList({
           />
         ) : null}
       </View>
+      )}
       {kind !== 'tasks' && !replaceList && listHeader ? listHeader : null}
       {kind !== 'tasks' && replaceList ? (
         replaceList
@@ -420,7 +582,7 @@ export function RecordList({
           renderItem={renderRow}
           style={styles.list}
           // Sales: room at the end so the bottom-right keypad button never covers the last row.
-          contentContainerStyle={[styles.listContent, salesView && { paddingBottom: 80 }]}
+          contentContainerStyle={[styles.listContent, salesView && !compact && { paddingBottom: 80 }]}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={styles.empty}>
@@ -429,6 +591,8 @@ export function RecordList({
           }
         />
       )}
+      {compact && notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {compact ? searchRow : null}
     </View>
   );
 }
@@ -467,6 +631,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   lensText: { fontSize: 14, fontWeight: '700' },
+  lensLarge: { height: TOUCH },
+  flexOne: { flex: 1 },
+  compactTop: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.xs },
+  compactChips: { gap: spacing.sm, paddingHorizontal: spacing.sm, alignItems: 'center' },
+  bellBox: { minWidth: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: spacing.xs },
+  moreList: { gap: 2 },
+  searchRowCompact: { marginTop: spacing.xs, marginBottom: spacing.sm, paddingVertical: 4, paddingRight: spacing.xs },
+  roundLarge: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2 },
+  notice: {
+    color: colors.ink,
+    backgroundColor: colors.surfaceSunk,
+    fontSize: 13,
+    fontWeight: '700',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  swipeActions: { flexDirection: 'row', alignItems: 'stretch' },
+  swipeAction: { width: 76, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  swipeCall: { backgroundColor: colors.sun },
+  swipeTextBg: { backgroundColor: colors.ocean },
+  swipeContacted: { backgroundColor: colors.olive },
+  swipeText: { fontSize: 11, fontWeight: '800' },
+  swipeTextDark: { color: colors.textInverse },
+  swipeTextOnAction: { color: colors.textOnAction },
   newLead: { width: 36, height: 36, flexShrink: 0, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: hubColors.crm.bg },
   kbd: {
     color: colors.inkSoft,
@@ -491,6 +679,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   rowSelected: { backgroundColor: colors.surface },
+  rowOpaque: { backgroundColor: colors.canvas },
   accent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: 'transparent', marginRight: -2 },
   accentSelected: { backgroundColor: hubColors.crm.fg },
   rowPressed: { backgroundColor: hubColors.crm.bg },

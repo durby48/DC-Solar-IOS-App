@@ -45,11 +45,11 @@ import { lastHailLabel } from '@/lib/storms';
  * four contact fields are what a visit cannot be booked without.
  */
 // Not interested sits right after Interested (Carson, 2026-10-08).
-const SALES_STATUSES: LeadStatus[] = ['new', 'contacted', 'interested', 'lost', 'scheduled', 'visit_done'];
-const ADMIN_STATUSES: LeadStatus[] = ['new', 'contacted', 'interested', 'lost', 'scheduled', 'visit_done', 'estimating', 'won'];
+export const SALES_STATUSES: LeadStatus[] = ['new', 'contacted', 'interested', 'lost', 'scheduled', 'visit_done'];
+export const ADMIN_STATUSES: LeadStatus[] = ['new', 'contacted', 'interested', 'lost', 'scheduled', 'visit_done', 'estimating', 'won'];
 /** A lead in one of these can be booked (B1); the database re-checks. */
 const BOOKABLE: readonly LeadStatus[] = ['new', 'contacted', 'interested'];
-const SALES_STATUS_LABEL: Partial<Record<LeadStatus, string>> = { new: 'Prospect', lost: 'Not interested' };
+export const SALES_STATUS_LABEL: Partial<Record<LeadStatus, string>> = { new: 'Prospect', lost: 'Not interested' };
 /** Quick picks in the Panels dropdown; the box takes any exact count. */
 const PANEL_PICKS = [20, 50, 100, 150, 200, 250, 300, 500];
 

@@ -1,12 +1,14 @@
+import DateTimePicker from '@react-native-community/datetimepicker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Chip } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { authorName } from '@/lib/crmWorkspace';
 import { TimeChips } from '@/components/TimeChips';
 import { firstName } from '@/lib/staffNames';
+import { formatTimeLabel, toHHMM, toISODate } from '@/lib/time';
 import {
   fetchAppointmentStaff,
   APPOINTMENT_KINDS,
@@ -27,10 +29,30 @@ import {
  * outcome chips and Delete, and an inline composer that asks only what a
  * site visit needs: what kind, which day, what time, who is going.
  *
- * Dates and times are typed (YYYY-MM-DD, HH:MM) rather than picked. The
- * job-day editor on the job screen made the same call for web; a native date
- * picker is a later refinement.
+ * Web types the date (YYYY-MM-DD) and the time. The iPhone app picks both
+ * with the native date / time pickers (2026-12-07, one-handed sales) — the
+ * quick chips (Tomorrow / In 2 days / Next week) stay on both.
  */
+
+const NATIVE_PICKERS = Platform.OS !== 'web';
+
+/** "YYYY-MM-DD" → a local Date (noon, so no DST edge flips the day). */
+function dateOf(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d, 12) : new Date();
+}
+
+/** "HH:MM" on today's date, or 9:00 AM when unset. */
+function timeOf(hhmm: string): Date {
+  const d = new Date();
+  const [h, m] = hhmm ? hhmm.split(':').map(Number) : [9, 0];
+  d.setHours(h || 0, m || 0, 0, 0);
+  return d;
+}
+
+function dayLabel(iso: string): string {
+  return dateOf(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
 
 function isoToday(): string {
   const d = new Date();
@@ -153,6 +175,8 @@ export function AppointmentComposer({
   const [time, setTime] = useState('');
   const [assignee, setAssignee] = useState<string | null>(defaultAssignee ?? myEmail);
   const [note, setNote] = useState('');
+  // Which native picker is open (iPhone app only).
+  const [picker, setPicker] = useState<'date' | 'time' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -188,19 +212,91 @@ export function AppointmentComposer({
         <Chip label="In 2 days" tone="ocean" selected={date === isoPlusDays(2)} onPress={() => setDate(isoPlusDays(2))} />
         <Chip label="Next week" tone="ocean" selected={date === isoPlusDays(7)} onPress={() => setDate(isoPlusDays(7))} />
       </View>
-      <View style={styles.inline}>
-        <TextInput
-          value={date}
-          onChangeText={setDate}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor={colors.inkSoft}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={[styles.input, styles.dateInput]}
-        />
-      </View>
+      {NATIVE_PICKERS ? (
+        <>
+          <Pressable
+            onPress={() => setPicker((p) => (p === 'date' ? null : 'date'))}
+            accessibilityRole="button"
+            accessibilityLabel={`Date, ${dayLabel(date)}. Change`}
+            style={({ pressed }) => [styles.pickerButton, picker === 'date' && styles.pickerButtonOn, pressed && styles.pressed]}>
+            <Ionicons name="calendar-outline" size={18} color={colors.ocean} />
+            <Text style={styles.pickerText}>{dayLabel(date)}</Text>
+            <Ionicons name={picker === 'date' ? 'chevron-up' : 'chevron-down'} size={16} color={colors.inkSoft} />
+          </Pressable>
+          {picker === 'date' ? (
+            <DateTimePicker
+              value={dateOf(date)}
+              mode="date"
+              minimumDate={dateOf(isoToday())}
+              display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              themeVariant="light"
+              onChange={(event, picked) => {
+                if (Platform.OS !== 'ios') setPicker(null);
+                if (event.type === 'set' && picked) {
+                  setDate(toISODate(picked));
+                  if (Platform.OS === 'ios') setPicker(null);
+                }
+              }}
+            />
+          ) : null}
+        </>
+      ) : (
+        <View style={styles.inline}>
+          <TextInput
+            value={date}
+            onChangeText={setDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={colors.inkSoft}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[styles.input, styles.dateInput]}
+          />
+        </View>
+      )}
       <Text style={styles.label}>Time</Text>
-      <TimeChips value={time || null} onChange={(t) => setTime(t ?? '')} optional />
+      {NATIVE_PICKERS ? (
+        <>
+          <View style={styles.inline}>
+            <Pressable
+              onPress={() => setPicker((p) => (p === 'time' ? null : 'time'))}
+              accessibilityRole="button"
+              accessibilityLabel={time ? `Time, ${formatTimeLabel(time)}. Change` : 'Pick a time'}
+              style={({ pressed }) => [styles.pickerButton, styles.flexOne, picker === 'time' && styles.pickerButtonOn, pressed && styles.pressed]}>
+              <Ionicons name="time-outline" size={18} color={colors.ocean} />
+              <Text style={[styles.pickerText, !time && styles.pickerPlaceholder]}>
+                {time ? formatTimeLabel(time) : 'No time — tap to pick'}
+              </Text>
+            </Pressable>
+            {time ? (
+              <Pressable
+                onPress={() => {
+                  setTime('');
+                  setPicker(null);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Clear the time"
+                style={({ pressed }) => [styles.pickerClear, pressed && styles.pressed]}>
+                <Ionicons name="close-circle" size={20} color={colors.inkSoft} />
+              </Pressable>
+            ) : null}
+          </View>
+          {picker === 'time' ? (
+            <DateTimePicker
+              value={timeOf(time)}
+              mode="time"
+              minuteInterval={5}
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              themeVariant="light"
+              onChange={(event, picked) => {
+                if (Platform.OS !== 'ios') setPicker(null);
+                if (event.type === 'set' && picked) setTime(toHHMM(picked));
+              }}
+            />
+          ) : null}
+        </>
+      ) : (
+        <TimeChips value={time || null} onChange={(t) => setTime(t ?? '')} optional />
+      )}
       <Text style={styles.label}>Who is going</Text>
       <View style={styles.chips}>
         {myEmail ? <Chip label="Me" tone="olive" selected={assignee?.toLowerCase() === myEmail.toLowerCase()} onPress={() => setAssignee(myEmail)} /> : null}
@@ -260,11 +356,27 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   dateInput: { flex: 1 },
+  flexOne: { flex: 1 },
+  pickerButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: spacing.md,
+  },
+  pickerButtonOn: { borderColor: colors.ocean },
+  pickerText: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
+  pickerPlaceholder: { color: colors.inkSoft },
+  pickerClear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   timeInput: { flex: 1 },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
-  cancel: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radii.pill },
+  cancel: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radii.pill, minHeight: 44, justifyContent: 'center' },
   cancelText: { color: colors.inkSoft, fontSize: 13, fontWeight: '700' },
-  save: { backgroundColor: colors.sun, paddingHorizontal: spacing.lg, paddingVertical: 6, borderRadius: radii.pill, minWidth: 90, alignItems: 'center' },
+  save: { backgroundColor: colors.sun, paddingHorizontal: spacing.lg, paddingVertical: 6, borderRadius: radii.pill, minWidth: 90, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   saveText: { color: colors.textOnAction, fontSize: 13, fontWeight: '800' },
   pressed: { opacity: 0.6 },
 });

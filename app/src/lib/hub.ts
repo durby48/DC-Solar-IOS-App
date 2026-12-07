@@ -154,8 +154,13 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'security', title: 'Security & 2FA', icon: 'shield-checkmark', href: '/security', hub: 'systems', tone: 'systems', gate: 'all' },
   { key: 'monitoring', title: 'Monitoring Logins', icon: 'pulse', href: '/more/monitoring', hub: 'systems', tone: 'systems', gate: 'admin' },
   { key: 'marketing-photos', title: 'Marketing Photos', icon: 'images', href: '/marketing-photos', hub: 'systems', tone: 6, gate: 'admin' },
+  // The voice assistant (build 43, 2026-12-07); Home also shows it as its own row for admins.
+  { key: 'assistant', title: 'Assistant', icon: 'mic', href: '/assistant' as never, hub: 'systems', tone: 7, gate: 'admin', subtitle: 'Talk to Jarvis — schedule, money, CRM, drafts' },
   { key: 'card-catalog', title: 'Card Catalog', icon: 'library', href: '/cards/catalog', hub: 'systems', tone: 3, gate: 'admin', subtitle: 'Sync jobs to cards' },
 ];
+
+/** The assistant entry, for the admin-only row on Home. */
+export const ASSISTANT_ENTRY: HubItem = HUB_ITEMS.find((i) => i.key === 'assistant')!;
 
 /** One hub by key. */
 export function hubFor(key: HubKey): Hub {

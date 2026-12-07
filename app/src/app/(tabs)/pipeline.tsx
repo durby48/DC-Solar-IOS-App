@@ -778,7 +778,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(239,231,220,0.25)',
+    backgroundColor: 'rgba(31,42,36,0.22)',
   },
   dotActive: {
     backgroundColor: colors.accentPrimary,

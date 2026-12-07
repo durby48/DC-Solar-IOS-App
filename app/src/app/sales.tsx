@@ -362,7 +362,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     paddingVertical: spacing.sm - 2,
   },
-  segmentActive: { backgroundColor: colors.borderStrong, ...shadows.card },
+  segmentActive: { backgroundColor: colors.surface, ...shadows.card },
   segmentPressed: { opacity: 0.7 },
   segmentText: { color: colors.inkSoft, fontSize: 14, fontWeight: '800' },
   segmentTextActive: { color: colors.ink },
