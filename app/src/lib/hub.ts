@@ -159,6 +159,13 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'card-catalog', title: 'Card Catalog', icon: 'library', href: '/cards/catalog', hub: 'systems', tone: 3, gate: 'admin', subtitle: 'Sync jobs to cards' },
 ];
 
+/**
+ * In-app voice assistant switch (2026-12-07): OFF. Devon chose no Anthropic API —
+ * his assistant is the DC Solar connector inside the Claude app (docs/CLAUDE_CONNECTOR.md).
+ * The screen, mic and `assistant` edge function stay in the code; flip this to bring them back.
+ */
+export const IN_APP_ASSISTANT_ENABLED = false;
+
 /** The assistant entry, for the admin-only row on Home. */
 export const ASSISTANT_ENTRY: HubItem = HUB_ITEMS.find((i) => i.key === 'assistant')!;
 
@@ -171,7 +178,7 @@ export function hubFor(key: HubKey): Hub {
 
 /** The entries of one hub, in declaration order — for EVERY role. */
 export function itemsIn(hub: HubKey): HubItem[] {
-  return HUB_ITEMS.filter((item) => item.hub === hub);
+  return HUB_ITEMS.filter((item) => item.hub === hub && (IN_APP_ASSISTANT_ENABLED || item.key !== 'assistant'));
 }
 
 /** The whole map as (hub, items) pairs, in Home order — the Menu tab's shape. */

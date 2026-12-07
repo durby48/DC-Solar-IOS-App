@@ -31,7 +31,7 @@ import { getSessionEmail } from '@/lib/clock';
 import { fetchUnreadCount } from '@/lib/comms';
 import { fetchJobs, fetchScheduleEntries } from '@/lib/data';
 import { todayISO } from '@/lib/dates';
-import { ASSISTANT_ENTRY, HUBS } from '@/lib/hub';
+import { ASSISTANT_ENTRY, HUBS, IN_APP_ASSISTANT_ENABLED } from '@/lib/hub';
 import { type Job } from '@/lib/types';
 import { registerPushToken, scheduleJobReminders } from '@/lib/notifications';
 import { registerForIncomingCalls } from '@/lib/voice';
@@ -203,8 +203,8 @@ export default function HomeScreen() {
               </Card>
             </FadeInUp>
 
-            {/* The voice assistant (build 43) — admins only. */}
-            {isAdmin ? (
+            {/* The voice assistant (build 43) — admins only; off while IN_APP_ASSISTANT_ENABLED is false. */}
+            {isAdmin && IN_APP_ASSISTANT_ENABLED ? (
               <FadeInUp index={0}>
                 <Card padded={false}>
                   <ListRow

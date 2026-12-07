@@ -18,6 +18,7 @@
         ]
       },
       "infoPlist": {
+        "LSApplicationQueriesSchemes": ["claude"],
         "NSLocationWhenInUseUsageDescription": "DC Solar uses your location to stamp clock-in and clock-out punches for accurate job records.",
         "NSCameraUsageDescription": "DC Solar uses the camera to take job photos and receipt pictures.",
         "NSPhotoLibraryUsageDescription": "DC Solar uses your photo library to attach job photos and receipts.",

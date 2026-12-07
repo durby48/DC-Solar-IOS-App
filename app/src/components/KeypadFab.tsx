@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AssistantMic } from '@/components/assistant/AssistantMic';
+import { IN_APP_ASSISTANT_ENABLED } from '@/lib/hub';
 import { DialerWindow, LIVE_GREEN } from '@/components/phone/DialerWindow';
 import { tabBarHeight } from '@/constants/layout';
 import { colors } from '@/constants/theme';
@@ -94,7 +95,7 @@ export function KeypadFab() {
   if (gate.phase !== 'ready' || !gate.role) return null;
   if (HIDDEN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
   const showKeypad = (isSales || live) && !(hidden && !open);
-  const showMic = isAdmin && !live && !hidden && !MIC_HIDDEN.includes(pathname);
+  const showMic = IN_APP_ASSISTANT_ENABLED && isAdmin && !live && !hidden && !MIC_HIDDEN.includes(pathname);
   if (!showKeypad && !showMic) return null;
 
   const bottom =
