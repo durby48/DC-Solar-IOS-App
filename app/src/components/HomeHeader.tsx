@@ -28,14 +28,15 @@ import { useRole } from '@/lib/role';
  *
  * 2026-09-12 "Sonoran dusk": the band is a colour block again — Devon chose
  * the muted cactus header over a flat charcoal one — so it sits on
- * `oliveGround` (emerald since the 2026-12-07 light palette) with the light
- * `textOnDark` greeting and ONE accent: a slim stripe of the five hub tones,
- * in Home order, under the greeting. The clock card
- * does not overlap it; it sits below like every other card.
+ * `oliveGround` (truck evergreen since 2026-12-08) with the light
+ * `textOnDark` greeting and a slim stripe of the five hub tones, in Home
+ * order, under the greeting. Its bottom edge carries the truck bed's
+ * double pinstripe — sage over gold, full bleed (`TruckStripe`, 2026-12-08).
+ * The clock card does not overlap it; it sits below like every other card.
  *
  * It still adds the top inset itself rather than sitting inside a
  * `SafeAreaView`: it is the first scroll child on a screen with `edges={[]}`,
- * so the emerald runs up under the status bar. The root StatusBar is dark
+ * so the evergreen runs up under the status bar. The root StatusBar is dark
  * (for the cream page), so this header mounts a light one while its screen
  * is focused.
  *
@@ -153,7 +154,7 @@ export function HomeHeader({ line }: { line?: string | null } = {}) {
 
   return (
     <View style={[styles.band, { paddingTop: insets.top + spacing.lg }]}>
-      {/* Light glyphs over the emerald band, only while Home is on screen. */}
+      {/* Light glyphs over the evergreen band, only while Home is on screen. */}
       {focused ? <StatusBar style="light" /> : null}
       <View style={styles.row}>
         <View style={styles.text}>
@@ -197,13 +198,14 @@ export function HomeHeader({ line }: { line?: string | null } = {}) {
       ) : null}
 
       <HubStripe />
+      <TruckStripe />
     </View>
   );
 }
 
 /** The five Home hubs, in Home order — the header's one accent. */
 const STRIPE: readonly HubKey[] = ['crm', 'pipeline', 'operations', 'hr', 'systems'];
-/** The lighter hub tones: the jewel `fg`s vanish on emerald. */
+/** The lighter hub tones: the jewel `fg`s vanish on evergreen. */
 const STRIPE_COLORS: Record<HubKey, string> = {
   crm: colors.hubCrmBright,
   pipeline: colors.hubPipelineBright,
@@ -218,6 +220,20 @@ function HubStripe() {
       {STRIPE.map((key) => (
         <View key={key} style={[styles.stripeSegment, { backgroundColor: STRIPE_COLORS[key] }]} />
       ))}
+    </View>
+  );
+}
+
+/**
+ * The truck wrap's bed stripe: a sage band over a thin gold one, running the
+ * full width of the band's bottom edge. Decoration only (sage is 2.6:1 on
+ * evergreen, gold 4.2:1) — nothing is read from it.
+ */
+function TruckStripe() {
+  return (
+    <View style={styles.truckStripe} pointerEvents="none" accessibilityElementsHidden>
+      <View style={styles.truckStripeSage} />
+      <View style={styles.truckStripeGold} />
     </View>
   );
 }
@@ -423,6 +439,15 @@ const styles = StyleSheet.create({
   stripeSegment: {
     flex: 1,
   },
+  /** Full bleed: cancels the band's side and bottom padding. */
+  truckStripe: {
+    marginHorizontal: -spacing.lg,
+    marginBottom: -spacing.md,
+    paddingBottom: 3,
+    gap: 2,
+  },
+  truckStripeSage: { height: 4, backgroundColor: colors.sage },
+  truckStripeGold: { height: 2, backgroundColor: colors.sun },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

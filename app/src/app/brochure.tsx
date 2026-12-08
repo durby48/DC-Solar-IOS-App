@@ -69,7 +69,7 @@ export default function BrochurePage() {
           />
           <View style={styles.heroShade} />
           <View style={[styles.inner, styles.heroInner]}>
-            {/* The logo stays black (brand), on a light plate so it reads on the photo. */}
+            {/* The evergreen + gold lockup (2026-12-08 logo pack), on a light plate so it reads on the photo. */}
             <View style={styles.logoPlate}>
               <Image source={require('@/assets/images/logo.png')} style={styles.logo} contentFit="contain" />
             </View>
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 4,
   },
-  logo: { width: 150, height: 40 },
+  logo: { width: 150, height: 54 },
   heroTitle: { color: '#fff', fontSize: 30, fontWeight: '800', lineHeight: 36 },
   heroSub: { color: 'rgba(255,255,255,0.92)', fontSize: 16, fontWeight: '500', lineHeight: 23 },
   // The rep's card: clearly its own block — warm fill, brand-orange border,

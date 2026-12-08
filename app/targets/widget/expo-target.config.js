@@ -11,12 +11,12 @@ module.exports = (config) => ({
   deploymentTarget: '17.0',
   colors: {
     // Theme tokens from src/constants/theme.ts (sun / card / olive) —
-    // the 2026-12-07 light cream / emerald / brass palette.
+    // the 2026-12-08 "Truck wrap" palette (cream / evergreen / gold).
     $accent: '#C9A55C',
     $widgetBackground: '#FFFDF7',
-    $olive: '#0F4D3A',
-    $oliveDeep: '#0A3528',
-    $oliveSoft: '#DFECE4',
+    $olive: '#1F4D36',
+    $oliveDeep: '#123324',
+    $oliveSoft: '#E2EBDC',
   },
   entitlements: {
     'com.apple.security.application-groups':

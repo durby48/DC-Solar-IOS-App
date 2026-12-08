@@ -313,11 +313,16 @@ export default function LoginScreen() {
         <ScrollView
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled">
-          <Image
-            source={require('@/assets/images/logo.png')}
-            style={styles.logo}
-            resizeMode="contain"
-          />
+          {/* Evergreen lockup on a frosted cream plate (the same frost as the
+              inputs): the artwork behind it is mid-grey and gold, where the
+              evergreen and the gold sun dot alone go muddy. */}
+          <View style={styles.logoPlate}>
+            <Image
+              source={require('@/assets/images/logo.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
           <View style={styles.verseBlock}>
             <Text style={styles.verseText}>“{verseOfTheDay().text}”</Text>
             <Text style={styles.verseReference}>— {verseOfTheDay().reference}</Text>
@@ -453,9 +458,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
     gap: spacing.md,
   },
+  logoPlate: {
+    backgroundColor: 'rgba(255,253,247,0.86)',
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.55)',
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.sm + 2,
+    ...shadows.card,
+  },
+  // The evergreen + gold skyline lockup (2026-12-08 logo pack), 1200x432.
   logo: {
     width: 240,
-    height: 91,
+    height: 86,
   },
   verseBlock: {
     maxWidth: 340,
@@ -475,7 +490,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   verseReference: {
-    color: '#134C70',
+    color: colors.olive,
     textShadowColor: 'rgba(255,248,234,0.95)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 7,

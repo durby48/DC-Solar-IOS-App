@@ -1,17 +1,28 @@
 /**
- * DC Solar KC brand theme — "Cream & emerald" (2026-12-07 light overhaul,
- * native build 43). Replaces the 2026-09-12 dark "Sonoran dusk" palette.
+ * DC Solar KC brand theme — "Truck wrap" (2026-12-08). Retunes the 2026-12-07
+ * "Cream & emerald" light palette to the company's Evergreen & Dark Gold
+ * truck wrap and the new logo pack (evergreen skyline lockup, antique-gold
+ * sun dot, sage + gold bed stripe). Values moved; no key was removed.
  *
- * The app is LIGHT: a warm cream page, an almost-white card, dark emerald for
+ * The truck palette, and where each colour lives here:
+ *   Evergreen     #1F4D36  the brand lead — olive, oliveGround, accentPrimary,
+ *                          surfaceInverse (headers, the Home band, the plaque)
+ *   Skyline deep  #123324  the darkest green — oliveDeep (text on oliveSoft)
+ *   Sage stripe   #6E8F58  `sage` — stripes, edges, icons: decoration ONLY
+ *   Antique gold  #94702C  `gold` — rules, edges, icons on cream; not small text
+ *   Gold on dark  #C9A55C  `sun` / `accentAction` — the action pill fill
+ *   Cream         #F6F0E1  the page; #FFFDF7 card; ink #1F2A24
+ *
+ * The app is LIGHT: a warm cream page, an almost-white card, evergreen for
  * the brand grounds (the Home band, headers, the plaque, the call screen) and
- * brass for the thing you tap. Meaning is carried by muted jewel tones —
+ * gold for the thing you tap. Meaning is carried by muted jewel tones —
  * oxblood, navy, brass, olive, teal for the five hubs; slate, indigo, plum,
- * teal, steel blue, brass, terracotta, leaf and emerald for the pipeline
+ * teal, steel blue, brass, terracotta, leaf and evergreen for the pipeline
  * stages — each as a pale fill with dark text. Nothing neon.
  *
- * HOW THE NAMES SURVIVED TWO FLIPS. Screens reference the literal names
+ * HOW THE NAMES SURVIVED THREE RETUNES. Screens reference the literal names
  * (`cream`, `ink`, `white`, `olive`…) about 1,500 times, so the NAMES stayed
- * and the VALUES moved — dark in September, back to light semantics now:
+ * and the VALUES moved — dark in September, light on 12-07, truck colours now:
  *
  *   cream / canvas / surfaceAlt   the page (cream)
  *   card / surface                a raised card (near-white)
@@ -19,7 +30,7 @@
  *                                 darker cream, the way iOS light mode does it)
  *   ink / inkSoft / textMuted     dark body / supporting / quiet text
  *   white / textOnDark            #FFFFFF / #FFFDF7 — text on the solid dark
- *                                 grounds (emerald, hub grounds) and on badges
+ *                                 grounds (evergreen, hub grounds) and on badges
  *   <hue>Soft / <hue>Tint         a pale tinted chip fill
  *   <hue>                         the jewel tone: icons, edges, text on cream,
  *                                 AND a solid fill under `textInverse`
@@ -29,23 +40,33 @@
  * use them stay right without edits:
  *   textInverse    text for anything sitting ON a <hue> fill — a selected
  *                  chip, an ocean pill, a hub-coloured FAB. LIGHT now.
- *   textOnAction   dark text on the brass action pill (`sun` / `accentAction`).
+ *   textOnAction   dark text on the gold action pill (`sun` / `accentAction`).
  *   oliveGround and hub*Ground — the solid dark grounds for white text.
- *   textOnDarkSoft / brassOnDark (new) — the quieter text and the brass
- *                  accent ON emerald; `oliveDeep` and `sun` are too dark there.
+ *   textOnDarkSoft / brassOnDark — the quieter text and the gold accent ON
+ *                  evergreen; `oliveDeep` and `sun` are too dark there.
+ *   sage / gold (2026-12-08) — the truck's stripe colours, for DECORATION:
+ *                  stripes, rules, edges, icons. Neither is a <hue> in the
+ *                  sense below (both are under 4.5:1 on the page), so never
+ *                  small text and never a fill under textInverse. Sage AS
+ *                  TEXT is `sageDeep`; gold AS TEXT is `accentBrass`.
  *
  * Never delete a key here; screens across the app reference them.
  *
- * CONTRAST RULES (measured; page #F6F0E1, card #FFFDF7, emerald #0F4D3A —
- * re-run the numbers if you move a value):
- *   • ink on the page 13:1; inkSoft 8:1; textMuted 4.9:1 (4.5:1 on surfaceSunk).
+ * CONTRAST RULES (WCAG 2 ratios, measured 2026-12-08 against page #F6F0E1,
+ * card #FFFDF7, evergreen #1F4D36 — re-run the numbers if you move a value):
+ *   • ink on the page 13.1:1; inkSoft 8.2:1; textMuted 4.9:1 (4.5:1 on surfaceSunk).
  *   • Every <hue> and hub `fg` is 4.5:1+ on the page AND under textInverse,
- *     so it is safe as text, as an icon and as a chip fill.
- *   • <hue>Deep on <hue>Soft — 7:1+.
- *   • textOnAction on sun (brass fill) — 6.4:1. NEVER white on brass (2.4:1).
- *     Brass AS TEXT is `amber` / `accentBrass` (#7A5C22), never `sun`.
- *   • textOnDark / textInverse on oliveGround — 9.6:1; brassOnDark 5.7:1;
- *     textOnDarkSoft 7:1. NEVER oliveDeep or ink on emerald.
+ *     so it is safe as text, as an icon and as a chip fill. olive 8.5:1,
+ *     oliveMid 5.3:1 (4.9:1 on surfaceSunk). Exception: `sky` (#4F7A99) is
+ *     4.0:1 on the page (4.5:1 on the card) — icons, not small text on cream.
+ *   • <hue>Deep on <hue>Soft — 7:1+ (oliveDeep on oliveSoft 11.2:1,
+ *     sageDeep on sageSoft 8.3:1).
+ *   • sage on the page 3.2:1, gold 4.0:1 — icons, rules and edges only
+ *     (WCAG's 3:1 for non-text), never body or caption text.
+ *   • textOnAction on sun (gold fill) — 6.4:1. NEVER white on gold (2.3:1).
+ *     Gold AS TEXT is `amber` / `accentBrass` (#7A5C22, 5.5:1), never `sun` or `gold`.
+ *   • textOnDark / textInverse on oliveGround — 9.5:1; brassOnDark 5.6:1;
+ *     textOnDarkSoft 7.1:1. NEVER oliveDeep or ink on evergreen.
  *   • danger carries WHITE on badges and buttons (6.8:1).
  *   • Hairlines on top of oliveGround use `oliveLine`, not `line` / `tan`.
  *
@@ -57,6 +78,7 @@
  * `sun`, `ocean`, `ink`, `inkSoft`, `olive`, `oliveDeep` and `oliveSoft` are
  * mirrored in targets/widget/index.swift (Theme enum) and
  * targets/widget/expo-target.config.js — change those in all three places.
+ * The icon, splash and Android adaptive-icon colours live in app.json.
  */
 
 import type { TextStyle } from 'react-native';
@@ -65,7 +87,7 @@ export const colors = {
   // ---- brand core (names kept; values are the light roles) ----
   /** The page. Warm cream. */
   cream: '#F6F0E1',
-  /** Brass — the thing you tap, as a FILL. Carries `textOnAction`, never white. Not a text colour: use `accentBrass`. */
+  /** Gold — the thing you tap, as a FILL (the truck's gold on dark). Carries `textOnAction`, never white. Not a text colour: use `accentBrass`. */
   sun: '#C9A55C',
   /** Pale brass tint: a chip or banner fill under ink text. */
   sunLight: '#F3E7C9',
@@ -83,26 +105,26 @@ export const colors = {
   card: '#FFFDF7',
   /** Oxblood red. Text on cream (6:1) and the fill under white for badges. */
   danger: '#9C3B2E',
-  /** Leaf green — deliberately yellower than the emerald brand. */
+  /** Leaf green — deliberately yellower than the evergreen brand. */
   success: '#2F6B2C',
 
-  // ---- olive (emerald) core ----
+  // ---- olive (truck evergreen) core ----
   // Contrast figures are measured against the page (#F6F0E1):
-  //   olive       #0F4D3A — 9:1, the emerald that leads the brand
-  //   oliveMid    #2E6E57 — 5.3:1, icons and secondary green
-  //   oliveDeep   #0A3528 — darker emerald, text on oliveSoft
-  //   oliveSoft   #DFECE4 — tinted chip fill
-  //   oliveTint   #EDF3EC — faintest wash
-  //   oliveGround #0F4D3A — the solid emerald ground under white text
+  //   olive       #1F4D36 — 8.5:1, Evergreen, the colour that leads the brand
+  //   oliveMid    #4A6B3B — 5.3:1, a dark sage: icons and secondary green
+  //   oliveDeep   #123324 — Skyline deep; text on oliveSoft (11.2:1)
+  //   oliveSoft   #E2EBDC — tinted chip fill
+  //   oliveTint   #EEF2E8 — faintest wash
+  //   oliveGround #1F4D36 — the solid evergreen ground under white text
   //   oliveLine   rgba(255,253,247,0.18) — hairline ON TOP of oliveGround
-  olive: '#0F4D3A',
-  oliveMid: '#2E6E57',
-  oliveDeep: '#0A3528',
-  oliveSoft: '#DFECE4',
-  oliveTint: '#EDF3EC',
+  olive: '#1F4D36',
+  oliveMid: '#4A6B3B',
+  oliveDeep: '#123324',
+  oliveSoft: '#E2EBDC',
+  oliveTint: '#EEF2E8',
   oliveLine: 'rgba(255,253,247,0.18)',
-  /** The one solid emerald ground: the Home band, the plaque, the call screen. */
-  oliveGround: '#0F4D3A',
+  /** The one solid evergreen ground: the Home band, the plaque, the call screen. */
+  oliveGround: '#1F4D36',
 
   // ---- accent ramp ----
   // <name>      the jewel tone — text, icons, edges on cream; fill under textInverse
@@ -159,8 +181,8 @@ export const colors = {
   surfaceAlt: '#F6F0E1',
   /** A well or input inside a card — a shade darker than the page. */
   surfaceSunk: '#EFE7D3',
-  /** Solid emerald ground for white text: the call screen, Card "olive". */
-  surfaceInverse: '#0F4D3A',
+  /** Solid evergreen ground for white text: the call screen, Card "olive". */
+  surfaceInverse: '#1F4D36',
   /** Body and heading copy. */
   textPrimary: '#1F2A24',
   /** Supporting copy: subtitles, row second lines. */
@@ -179,9 +201,9 @@ export const colors = {
   border: '#E6DDC9',
   /** Visible outline: input rings, secondary buttons, card edges. */
   borderStrong: '#CFC2A5',
-  /** The brand's lead color — emerald. Icons, eyebrows, headers, Complete. */
-  accentPrimary: '#0F4D3A',
-  /** The thing you tap. Brass, and it always carries `textOnAction`. */
+  /** The brand's lead color — truck Evergreen. Icons, eyebrows, headers, Complete. */
+  accentPrimary: '#1F4D36',
+  /** The thing you tap. Gold, and it always carries `textOnAction`. */
   accentAction: '#C9A55C',
   /** Links and back arrows stay ocean, the way the app already reads. */
   accentLink: '#2D5F86',
@@ -189,20 +211,30 @@ export const colors = {
   dangerSoft: '#F6E3DE',
 
   // ---- added 2026-12-07 (light overhaul) ----
-  /** Brass AS TEXT or an icon on cream / card (5.5:1). `sun` is the fill. */
+  /** Gold AS TEXT or an icon on cream / card (5.5:1). `sun` is the fill, `gold` the decoration. */
   accentBrass: '#7A5C22',
-  /** Quieter text ON emerald (oliveGround / surfaceInverse): 7:1. */
-  textOnDarkSoft: '#CFE0D5',
-  /** The brass accent ON emerald — eyebrows, chevrons, icons (5.7:1). */
+  /** Quieter text ON evergreen (oliveGround / surfaceInverse): 7.1:1. */
+  textOnDarkSoft: '#D3E0CF',
+  /** The gold accent ON evergreen — eyebrows, chevrons, icons (5.6:1). */
   brassOnDark: '#E0C27E',
   /** Pale tinted fill for a success banner or chip. */
   successSoft: '#E1EFDF',
+
+  // ---- added 2026-12-08 (truck-wrap palette) ----
+  /** Sage stripe. DECORATION ONLY — stripes, rules, edges, icons (3.2:1 on the page). Never small text, never under textInverse. */
+  sage: '#6E8F58',
+  /** Pale sage fill for a chip or banner; put `sageDeep` text on it. */
+  sageSoft: '#E6ECDC',
+  /** Dark sage: text on sageSoft (8.3:1) or on the page. */
+  sageDeep: '#34482A',
+  /** Antique gold — the truck accent: rules, edges, icons on cream (4.0:1). Not small text (use `accentBrass`); never a fill under white. */
+  gold: '#94702C',
 
   // ---- hub colours ----
   // One jewel tone per Home hub, on the hub tile, its icon, the colour edge
   // around the tile and the section eyebrow. `Soft` is the pale icon square,
   // `Deep` the text on that square, `Ground` the solid fill under white text,
-  // `Bright` the lighter tone that reads ON emerald (the Home band stripe).
+  // `Bright` the lighter tone that reads ON evergreen (the Home band stripe).
   /** CRM — customers, leads, email, phone, sales. Oxblood rose. */
   hubCrm: '#8C3B47',
   hubCrmSoft: '#F5E3E4',
@@ -378,24 +410,24 @@ export const statusColors: Record<JobStatus, { bg: string; text: string; label: 
  * left-to-right without changing meaning.
  *
  * Contrast, so nobody has to guess:
- *   olive / oliveSky   → textOnDark / white text (emerald grounds).
+ *   olive / oliveSky   → textOnDark / white text (evergreen grounds).
  *   ink / cream        → ink text (light lifted surfaces).
- *   sunrise            → textOnAction ONLY (it is the brass pill).
+ *   sunrise            → textOnAction ONLY (it is the gold pill).
  *   ocean              → textInverse ONLY (steel blue fill, light text).
  *   shimmer / scrimDown → overlays, not text grounds.
  */
 export const gradients = {
-  /** The emerald header. Settles from a lifted green into the ground. */
-  olive: ['#155C46', '#0F4D3A', '#0B3F30'],
-  /** Emerald ground drifting into the pipeline navy — a hero surface. */
-  oliveSky: ['#0B3F30', '#0F4D3A', '#1F3A5A'],
-  /** Warm call-to-action fill: pale brass into brass. */
+  /** The evergreen header. Settles from a lifted green into the ground. */
+  olive: ['#2A5940', '#1F4D36', '#18402D'],
+  /** Evergreen ground drifting into the pipeline navy — a hero surface. */
+  oliveSky: ['#18402D', '#1F4D36', '#1F3A5A'],
+  /** Warm call-to-action fill: pale gold into the pill gold. */
   sunrise: ['#D8BA78', '#C9A55C'],
   /** Steel blue. Water-cool counterweight to the brass ramp. */
   ocean: ['#3A6D94', '#2D5F86'],
   /** Almost-flat page wash. Use to fake depth cheaply. */
   cream: ['#F6F0E1', '#F1E8D3'],
-  /** Neutral lifted surface when emerald would be too loud. */
+  /** Neutral lifted surface when evergreen would be too loud. */
   ink: ['#FFFDF7', '#F3ECDB'],
   /** Skeleton sweep: transparent → highlight → transparent. */
   shimmer: ['rgba(255,253,247,0)', 'rgba(255,253,247,0.75)', 'rgba(255,253,247,0)'],
