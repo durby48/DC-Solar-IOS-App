@@ -95,7 +95,7 @@ export function ScriptPanel({ record }: { record: WorkspaceRecord }) {
         accessibilityState={{ checked: !!on }}
         accessibilityLabel="Call script"
         style={styles.head}>
-        <Ionicons name="document-text" size={15} color={on ? colors.sun : colors.inkSoft} />
+        <Ionicons name="document-text" size={15} color={on ? colors.gold : colors.inkSoft} />
         <Text style={styles.title}>Call script{on && person.is_commercial ? ' · Business' : ''}</Text>
         <Switch
           value={!!on}

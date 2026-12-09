@@ -16,20 +16,29 @@ import { COMPANY_PHONE } from '@/lib/company';
  * number. Plans come from public_service_plans(), so prices and "what's
  * included" update with CRM Settings → Service plans.
  *
- * Deliberately LIGHT and bright (not the app's dark palette): it is marketing
- * for customers. On a computer, "Save as PDF" prints it — the same content as
+ * Deliberately LIGHT: it is marketing for customers. Colours are the truck
+ * wrap's "Evergreen & Dark Gold" (2026-12-08) — evergreen headings and
+ * buttons, gold accents, the sage + gold bed stripe under the hero. On a computer, "Save as PDF" prints it — the same content as
  * a printable brochure for email or leaving behind.
  *
  * Claims are kept to what is true today; the "About" copy and photos are
  * placeholders until Carson and Devon supply them.
  */
-const INK = '#1F2A33';
-const SOFT = '#5C6B77';
-const SUN = '#F2A93B';
-const SKY = '#EAF3FA';
-const LINE = '#D5DDE3';
-const WARM = '#FFF6E8';
-const TIER_TINT: Record<string, string> = { bronze: '#B87333', silver: '#8A97A3', gold: '#C9A227' };
+// Truck-wrap palette (mirrors constants/theme.ts; kept local so the public page stands alone).
+const INK = '#1F2A24';
+const SOFT = '#3E4A42';
+const EVERGREEN = '#1F4D36';
+const SAGE = '#6E8F58';
+const CHECK = '#4A6B3B';
+const GOLD = '#94702C';
+const GOLD_TEXT = '#7A5C22';
+const CREAM = '#F6F0E1';
+const CARD = '#FFFDF7';
+const TINT = '#EEF2E8';
+const LINE = '#E3D9C3';
+// Tier metals: a bright edge for the card top, a darker shade that reads as text on white.
+const TIER_TINT: Record<string, string> = { bronze: '#B87333', silver: '#8A97A3', gold: '#C9A55C' };
+const TIER_TEXT: Record<string, string> = { bronze: '#8A5326', silver: '#56636D', gold: GOLD_TEXT };
 
 function dollars(cents: number): string {
   return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
@@ -69,7 +78,7 @@ export default function BrochurePage() {
           />
           <View style={styles.heroShade} />
           <View style={[styles.inner, styles.heroInner]}>
-            {/* The logo stays black (brand), on a light plate so it reads on the photo. */}
+            {/* The evergreen + gold lockup (2026-12-08 logo pack), on a light plate so it reads on the photo. */}
             <View style={styles.logoPlate}>
               <Image source={require('@/assets/images/logo.png')} style={styles.logo} contentFit="contain" />
             </View>
@@ -77,6 +86,9 @@ export default function BrochurePage() {
             <Text style={styles.heroSub}>Solar Shield: yearly protection for your solar, from your local Kansas City team.</Text>
           </View>
         </View>
+        {/* The truck-bed stripe: sage over gold. */}
+        <View style={styles.stripeSage} />
+        <View style={styles.stripeGold} />
 
         <View style={styles.inner}>
           <View style={[styles.contact, wide && styles.row]}>
@@ -87,11 +99,11 @@ export default function BrochurePage() {
             </View>
             <View style={[styles.contactButtons, !wide && styles.contactButtonsNarrow]}>
               <Pressable onPress={() => void Linking.openURL(`tel:${digits}`)} style={styles.primary}>
-                <Ionicons name="call" size={16} color="#fff" />
+                <Ionicons name="call" size={16} color={CARD} />
                 <Text style={styles.primaryText}>Call{firstName ? ` ${firstName}` : ''}</Text>
               </Pressable>
               <Pressable onPress={() => void Linking.openURL(`sms:${digits}`)} style={styles.secondary}>
-                <Ionicons name="chatbubble" size={16} color={INK} />
+                <Ionicons name="chatbubble" size={16} color={EVERGREEN} />
                 <Text style={styles.secondaryText}>Text</Text>
               </Pressable>
             </View>
@@ -105,7 +117,7 @@ export default function BrochurePage() {
               ['shield-checkmark', 'Protect your investment', 'A yearly check keeps the system you paid for working the way it should.'],
             ].map(([icon, title, body]) => (
               <View key={title} style={[styles.tile, wide && styles.flex]}>
-                <Ionicons name={icon as 'sunny'} size={22} color={SUN} />
+                <Ionicons name={icon as 'sunny'} size={22} color={GOLD} />
                 <Text style={styles.tileTitle}>{title}</Text>
                 <Text style={styles.tileBody}>{body}</Text>
               </View>
@@ -121,7 +133,7 @@ export default function BrochurePage() {
               'Your Solar Health Report: photos, readings and roof documents for your roofer',
             ].map((t) => (
               <View key={t} style={styles.listRow}>
-                <Ionicons name="checkmark-circle" size={18} color="#3E9B5B" />
+                <Ionicons name="checkmark-circle" size={18} color={CHECK} />
                 <Text style={styles.listText}>{t}</Text>
               </View>
             ))}
@@ -141,11 +153,11 @@ export default function BrochurePage() {
           ) : null}
           <View style={[styles.grid, wide && styles.row]}>
             {plans.map((p) => (
-              <View key={p.tier} style={[styles.plan, { borderTopColor: TIER_TINT[p.tier] ?? SUN }, wide && styles.flex]}>
+              <View key={p.tier} style={[styles.plan, { borderTopColor: TIER_TINT[p.tier] ?? GOLD }, wide && styles.flex]}>
                 {art[TIER_ART[p.tier as keyof typeof TIER_ART]] ? (
                   <Image source={{ uri: art[TIER_ART[p.tier as keyof typeof TIER_ART]] }} style={styles.tierArt} contentFit="cover" transition={150} />
                 ) : null}
-                <Text style={[styles.planName, { color: TIER_TINT[p.tier] ?? INK }]}>Solar Shield {p.label}</Text>
+                <Text style={[styles.planName, { color: TIER_TEXT[p.tier] ?? EVERGREEN }]}>Solar Shield {p.label}</Text>
                 <Text style={styles.planPrice}>
                   {dollars(p.amountCents)}
                   <Text style={styles.planPer}> / year for homes</Text>
@@ -162,7 +174,7 @@ export default function BrochurePage() {
                   .filter(Boolean)
                   .map((l) => (
                     <View key={l} style={styles.listRow}>
-                      <Ionicons name="checkmark" size={16} color="#3E9B5B" />
+                      <Ionicons name="checkmark" size={16} color={CHECK} />
                       <Text style={styles.listText}>{l}</Text>
                     </View>
                   ))}
@@ -196,7 +208,7 @@ export default function BrochurePage() {
               onPress={() => (globalThis as unknown as { print?: () => void }).print?.()}
               style={[styles.secondary, styles.printButton]}
               accessibilityLabel="Save as PDF">
-              <Ionicons name="download-outline" size={16} color={INK} />
+              <Ionicons name="download-outline" size={16} color={EVERGREEN} />
               <Text style={styles.secondaryText}>Save as PDF</Text>
             </Pressable>
           ) : null}
@@ -208,11 +220,11 @@ export default function BrochurePage() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#FFFFFF' },
+  page: { flex: 1, backgroundColor: CREAM },
   scroll: { paddingBottom: 40 },
   inner: { width: '100%', maxWidth: 960, alignSelf: 'center', paddingHorizontal: 22, gap: 16 },
   hero: { height: 340, justifyContent: 'flex-end', overflow: 'hidden' },
-  heroShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(10,20,30,0.55)' },
+  heroShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(18,51,36,0.62)' },
   heroInner: { paddingBottom: 56, gap: 12 },
   logoPlate: {
     alignSelf: 'flex-start',
@@ -222,19 +234,21 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 4,
   },
-  logo: { width: 150, height: 40 },
+  logo: { width: 150, height: 54 },
+  stripeSage: { height: 6, backgroundColor: SAGE },
+  stripeGold: { height: 9, backgroundColor: GOLD },
   heroTitle: { color: '#fff', fontSize: 30, fontWeight: '800', lineHeight: 36 },
   heroSub: { color: 'rgba(255,255,255,0.92)', fontSize: 16, fontWeight: '500', lineHeight: 23 },
-  // The rep's card: clearly its own block — warm fill, brand-orange border,
+  // The rep's card: clearly its own block — card fill, evergreen border,
   // a real shadow (Carson: the first version was hard to see).
   contact: {
     marginTop: -28,
-    backgroundColor: WARM,
+    backgroundColor: CARD,
     borderRadius: 16,
     padding: 22,
     gap: 18,
     borderWidth: 2,
-    borderColor: SUN,
+    borderColor: EVERGREEN,
     shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 18,
@@ -243,27 +257,27 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'stretch', gap: 14 },
   flex: { flex: 1 },
-  contactLabel: { color: '#B5701A', fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
-  contactName: { color: INK, fontSize: 24, fontWeight: '800', marginTop: 4 },
+  contactLabel: { color: GOLD_TEXT, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  contactName: { color: EVERGREEN, fontSize: 24, fontWeight: '800', marginTop: 4 },
   contactPhone: { color: INK, fontSize: 18, fontWeight: '700' },
   contactButtons: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   contactButtonsNarrow: { alignSelf: 'stretch' },
-  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: SUN, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12 },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  secondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1.5, borderColor: INK, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12 },
-  secondaryText: { color: INK, fontSize: 15, fontWeight: '800' },
+  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: EVERGREEN, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12 },
+  primaryText: { color: CARD, fontSize: 15, fontWeight: '800' },
+  secondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: CARD, borderWidth: 1.5, borderColor: EVERGREEN, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12 },
+  secondaryText: { color: EVERGREEN, fontSize: 15, fontWeight: '800' },
   // Clear separation between sections, a little room under each heading.
-  h2: { color: INK, fontSize: 22, fontWeight: '800', marginTop: 30, marginBottom: 2 },
+  h2: { color: EVERGREEN, fontSize: 22, fontWeight: '800', marginTop: 30, marginBottom: 2 },
   grid: { gap: 14 },
-  tile: { backgroundColor: SKY, borderRadius: 14, padding: 18, gap: 8, borderWidth: 1, borderColor: '#CFE0EE' },
+  tile: { backgroundColor: TINT, borderRadius: 14, padding: 18, gap: 8, borderWidth: 1, borderColor: '#D6E0CF' },
   tileTitle: { color: INK, fontSize: 16, fontWeight: '800' },
   tileBody: { color: SOFT, fontSize: 14, lineHeight: 21 },
   list: { gap: 12 },
   listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   listText: { flex: 1, color: INK, fontSize: 15, lineHeight: 21 },
-  step: { width: 22, height: 22, borderRadius: 11, backgroundColor: SUN, color: '#fff', textAlign: 'center', fontWeight: '800', lineHeight: 22, overflow: 'hidden' },
+  step: { width: 22, height: 22, borderRadius: 11, backgroundColor: EVERGREEN, color: CARD, textAlign: 'center', fontWeight: '800', lineHeight: 22, overflow: 'hidden' },
   plan: {
-    backgroundColor: '#fff',
+    backgroundColor: CARD,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: LINE,
@@ -280,8 +294,8 @@ const styles = StyleSheet.create({
   addOn: { color: SOFT, fontSize: 14, lineHeight: 21, fontStyle: 'italic' },
   business: { color: INK, fontSize: 14, fontWeight: '700', marginTop: -4 },
   kicker: { color: SOFT, fontSize: 15, lineHeight: 22, marginTop: -8 },
-  banner: { width: '100%', aspectRatio: 16 / 9, borderRadius: 14, backgroundColor: SKY },
-  tierArt: { width: '100%', maxWidth: 260, alignSelf: 'center', aspectRatio: 4 / 5, borderRadius: 10, backgroundColor: SKY },
+  banner: { width: '100%', aspectRatio: 16 / 9, borderRadius: 14, backgroundColor: TINT },
+  tierArt: { width: '100%', maxWidth: 260, alignSelf: 'center', aspectRatio: 4 / 5, borderRadius: 10, backgroundColor: TINT },
   planPrice: { color: INK, fontSize: 28, fontWeight: '800' },
   planPer: { color: SOFT, fontSize: 15, fontWeight: '600' },
   about: { color: SOFT, fontSize: 15, lineHeight: 23 },

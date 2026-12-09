@@ -95,7 +95,7 @@ export default function HomeScreen() {
   }, []);
 
   // The root StatusBar is dark (cream page); HomeHeader mounts a light one
-  // over its emerald band while this screen is focused.
+  // over its evergreen band while this screen is focused.
 
   useFocusEffect(
     useCallback(() => {

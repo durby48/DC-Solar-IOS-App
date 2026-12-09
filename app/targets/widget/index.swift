@@ -19,18 +19,20 @@ private func sharedDict(_ key: String) -> [String: Any] {
   return defaults?.dictionary(forKey: key) ?? [:]
 }
 
-/// Brand colors mirroring src/constants/theme.ts — the 2026-09-12 "Sonoran
-/// dusk" dark palette. `cream` is the widget ground and is the app's CARD
-/// charcoal (not the page), so the widget matches a card on the Home screen.
+/// Brand colors mirroring src/constants/theme.ts — the 2026-12-08 "Truck wrap"
+/// light palette (evergreen #1F4D36, skyline deep #123324, gold). `cream` is the
+/// widget ground and is the app's CARD near-white (not the page), so the widget
+/// matches a card on the Home screen. `sun` here is the gold TEXT tone
+/// (theme `accentBrass`), because the widget writes figures in it.
 private enum Theme {
   static let cream = Color(red: 255 / 255, green: 253 / 255, blue: 247 / 255) // #FFFDF7
   static let sun = Color(red: 122 / 255, green: 92 / 255, blue: 34 / 255) // #7A5C22
   static let ocean = Color(red: 45 / 255, green: 95 / 255, blue: 134 / 255) // #2D5F86
   static let ink = Color(red: 31 / 255, green: 42 / 255, blue: 36 / 255) // #1F2A24
   static let inkSoft = Color(red: 62 / 255, green: 74 / 255, blue: 66 / 255) // #3E4A42
-  static let olive = Color(red: 15 / 255, green: 77 / 255, blue: 58 / 255) // #0F4D3A
-  static let oliveDeep = Color(red: 10 / 255, green: 53 / 255, blue: 40 / 255) // #0A3528
-  static let oliveSoft = Color(red: 223 / 255, green: 236 / 255, blue: 228 / 255) // #DFECE4
+  static let olive = Color(red: 31 / 255, green: 77 / 255, blue: 54 / 255) // #1F4D36
+  static let oliveDeep = Color(red: 18 / 255, green: 51 / 255, blue: 36 / 255) // #123324
+  static let oliveSoft = Color(red: 226 / 255, green: 235 / 255, blue: 220 / 255) // #E2EBDC
 }
 
 struct WidgetState {

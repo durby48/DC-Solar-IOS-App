@@ -91,9 +91,9 @@ const FONT_FACES = {
   Inter_700Bold,
 };
 
-// Light navigation theme (2026-12-07 cream & emerald palette). Built on
+// Light navigation theme (2026-12-07 cream palette, truck evergreen since 2026-12-08). Built on
 // DefaultTheme; every colour below is ours. `card` is the tab bars and any
-// bottom-tab header; the root Stack header is emerald via `headerStyle`.
+// bottom-tab header; the root Stack header is evergreen via `headerStyle`.
 const appTheme = {
   ...DefaultTheme,
   dark: false,
@@ -161,8 +161,8 @@ export default function RootLayout() {
        nothing on Android. */
     <GestureHandlerRootView style={styles.root}>
       <ThemeProvider value={appTheme}>
-        {/* Dark glyphs on the cream tabs; light over the emerald Stack headers,
-            the sign-in art and the call screen. Home's emerald band mounts its
+        {/* Dark glyphs on the cream tabs; light over the evergreen Stack headers,
+            the sign-in art and the call screen. Home's evergreen band mounts its
             own light StatusBar while focused (components/HomeHeader.tsx). */}
         <StatusBar style={onTabs ? 'dark' : 'light'} />
         {/* Floats above every screen — login, tabs, job detail — because losing
@@ -175,7 +175,7 @@ export default function RootLayout() {
         <DevViewFrame>
           <Stack
             screenOptions={{
-              // Emerald header, light title and plain back arrow (no
+              // Evergreen header, light title and plain back arrow (no
               // route-name label). Header buttons on it use textOnDark.
               headerStyle: { backgroundColor: colors.oliveGround },
               headerTintColor: colors.textOnDark,

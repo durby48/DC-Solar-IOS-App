@@ -511,9 +511,10 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
 <title>${escapeHtml(params.documentNumber)}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     font-family: -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    color: #3D352E;
+    color: #1F2A24;
     background: #FFFFFF;
     padding: 40px 44px;
     font-size: 13px;
@@ -521,47 +522,48 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
   }
   .top { display: flex; justify-content: space-between; align-items: flex-start; }
   .logo { width: 210px; height: auto; }
-  .company { text-align: right; font-size: 12px; color: #6B5D4F; }
-  .company .name { font-size: 15px; font-weight: 800; color: #3D352E; }
+  .company { text-align: right; font-size: 12px; color: #4A5550; }
+  .company .name { font-size: 15px; font-weight: 800; color: #1F4D36; }
   .title-block { margin-top: 34px; }
   .doc-title {
     font-size: 30px; font-weight: 800; letter-spacing: 1px;
-    text-transform: uppercase; color: #3D352E;
+    text-transform: uppercase; color: #1F4D36;
   }
-  .doc-meta { margin-top: 4px; color: #6B5D4F; font-size: 13px; }
-  .doc-meta strong { color: #3D352E; }
-  .accent-bar { height: 4px; background: #FFB066; border-radius: 2px; margin: 18px 0 24px; }
+  .doc-meta { margin-top: 4px; color: #4A5550; font-size: 13px; }
+  .doc-meta strong { color: #1F2A24; }
+  /* Truck-wrap stripe: sage over antique gold. */
+  .accent-bar { height: 6px; background: linear-gradient(to bottom, #6E8F58 0, #6E8F58 50%, #94702C 50%, #94702C 100%); border-radius: 1px; margin: 18px 0 24px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .blocks { display: flex; gap: 32px; }
   .block { flex: 1; }
   .block-label {
     font-size: 11px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 1px; color: #6B5D4F; margin-bottom: 6px;
+    letter-spacing: 1px; color: #4A5550; margin-bottom: 6px;
   }
   .bill-name { font-weight: 700; }
   table { width: 100%; border-collapse: collapse; margin-top: 28px; }
   thead th {
     text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.8px; color: #3D352E; background: #FFF3E6;
-    padding: 9px 12px; border-bottom: 2px solid #FFB066;
+    letter-spacing: 0.8px; color: #1F4D36; background: #EEF2E8;
+    padding: 9px 12px; border-bottom: 2px solid #94702C;
   }
   thead th.col-num { text-align: right; }
-  tbody td { padding: 10px 12px; border-bottom: 1px solid #ECD9BE; vertical-align: top; }
+  tbody td { padding: 10px 12px; border-bottom: 1px solid #E3D9C3; vertical-align: top; }
   td.col-num { text-align: right; white-space: nowrap; }
-  .item-desc { color: #6B5D4F; font-size: 12px; margin-top: 2px; }
+  .item-desc { color: #4A5550; font-size: 12px; margin-top: 2px; }
   .totals { margin-top: 4px; width: 100%; }
   .totals td { border: none; padding: 8px 12px; }
-  .totals .label { text-align: right; color: #6B5D4F; font-weight: 700; }
+  .totals .label { text-align: right; color: #4A5550; font-weight: 700; }
   .totals .value { text-align: right; white-space: nowrap; font-weight: 700; width: 130px; }
   .totals .grand td {
-    background: #FFB066; color: #3D352E; font-size: 16px; font-weight: 800;
+    background: #1F4D36; color: #FFFDF7; font-size: 16px; font-weight: 800;
   }
-  .totals .grand .label { color: #3D352E; }
-  .tax-note { color: #6B5D4F; font-size: 11px; text-align: right; margin-top: 6px; }
+  .totals .grand .label { color: #FFFDF7; }
+  .tax-note { color: #4A5550; font-size: 11px; text-align: right; margin-top: 6px; }
   .notes { margin-top: 30px; }
-  .notes p { color: #3D352E; white-space: pre-wrap; }
+  .notes p { color: #1F2A24; white-space: pre-wrap; }
   .footer {
-    margin-top: 48px; padding-top: 14px; border-top: 1px solid #ECD9BE;
-    text-align: center; color: #6B5D4F; font-size: 12px; font-weight: 600;
+    margin-top: 48px; padding-top: 14px; border-top: 1px solid #E3D9C3;
+    text-align: center; color: #4A5550; font-size: 12px; font-weight: 600;
   }
 </style>
 </head>
