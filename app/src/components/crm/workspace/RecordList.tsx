@@ -166,7 +166,7 @@ export function RecordList({
 }: {
   records: WorkspaceRecord[];
   /** `prospects` / `working` split `leads` for the sales view. */
-  total: { customers: number; leads: number; prospects: number; working: number; notInterested: number };
+  total: { customers: number; leads: number; prospects: number; working: number; notInterested: number; referral: number };
   selectedKey: string | null;
   onSelect: (record: WorkspaceRecord) => void;
   search: string;
@@ -438,7 +438,7 @@ export function RecordList({
   // Every lens this person has, in order — the wide row draws them all; the
   // phone shows the first three and puts the rest in the More sheet.
   const lensList: { key: ListMode; label: string; attention?: boolean; hue?: { fg: string; bg: string; deep: string } }[] = [
-    { key: 'all', label: `All ${total.customers + total.leads}` },
+    { key: 'all', label: `All ${total.customers + total.leads + total.referral}` },
     ...(salesView
       ? [
           { key: 'prospect' as ListMode, label: `Prospects ${total.prospects}` },
@@ -454,6 +454,9 @@ export function RecordList({
       : []),
     ...(total.notInterested > 0 || kind === 'not_interested'
       ? [{ key: 'not_interested' as ListMode, label: `Not interested ${total.notInterested}` }]
+      : []),
+    ...(total.referral > 0 || kind === 'referral'
+      ? [{ key: 'referral' as ListMode, label: `Referral network ${total.referral}` }]
       : []),
     ...(tasksPane
       ? [{ key: 'tasks' as ListMode, label: taskBadge ? `Tasks ${taskBadge}` : 'Tasks', attention: taskBadge > 0 && kind !== 'tasks' }]
@@ -512,7 +515,7 @@ export function RecordList({
       {compact ? compactLenses : searchRow}
       {compact ? null : (
       <View style={styles.filters}>
-        <LensChip label={`All ${total.customers + total.leads}`} selected={kind === 'all'} onPress={() => onKind('all')} />
+        <LensChip label={`All ${total.customers + total.leads + total.referral}`} selected={kind === 'all'} onPress={() => onKind('all')} />
         {salesView ? (
           <>
             <LensChip label={`Prospects ${total.prospects}`} selected={kind === 'prospect'} onPress={() => onKind('prospect')} />
@@ -546,6 +549,13 @@ export function RecordList({
             label={`Not interested ${total.notInterested}`}
             selected={kind === 'not_interested'}
             onPress={() => onKind('not_interested')}
+          />
+        ) : null}
+        {total.referral > 0 || kind === 'referral' ? (
+          <LensChip
+            label={`Referral network ${total.referral}`}
+            selected={kind === 'referral'}
+            onPress={() => onKind('referral')}
           />
         ) : null}
         {tasksPane ? (

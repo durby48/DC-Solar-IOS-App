@@ -56,7 +56,7 @@ const UUID_RE = /^[0-9a-fA-F-]{36}$/;
  * Safe inside a PostgREST embed too: `select('*, customers(' + CUSTOMER_COLUMNS + ')')`.
  */
 export const CUSTOMER_COLUMNS =
-  'id, name, phone, phone_e164, email, address, notes, company, photo_path, archived_at, sms_opt_out_at, possible_duplicate_of, plan_tier, plan_price_cents, contract_ends_on, lat, lng, geocode_status, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count';
+  'id, name, phone, phone_e164, email, address, notes, company, photo_path, archived_at, sms_opt_out_at, possible_duplicate_of, plan_tier, plan_price_cents, contract_ends_on, lat, lng, geocode_status, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, contact_type, business_name';
 
 export type MutationResult = { ok: true } | { ok: false; message: string };
 
@@ -118,6 +118,11 @@ export type CrmCustomersResult =
  * Every customer, A→Z. Archived rows are hidden unless asked for — the
  * partial index `customers_active_name_idx` is built for exactly this query.
  */
+/** A networking partner rather than a customer (2026-12-09). */
+export function isReferralContact(c: { contact_type?: string | null } | null | undefined): boolean {
+  return c?.contact_type === 'referral_network';
+}
+
 export async function fetchCrmCustomers(options?: {
   includeArchived?: boolean;
 }): Promise<CrmCustomersResult> {

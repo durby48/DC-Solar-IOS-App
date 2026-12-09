@@ -59,6 +59,15 @@ export interface Customer {
   /** Commercial customer + panels (2026-10-12, copied from the lead at booking). */
   is_commercial?: boolean;
   panel_count?: number | null;
+  /**
+   * What kind of contact this row is (2026-12-09). 'customer' for everyone who
+   * buys from us; 'referral_network' for networking partners (Devon's referral
+   * group). Referral rows live here so texting, calling and notes work, but the
+   * CRM keeps them out of the Customers lens and counts.
+   */
+  contact_type?: 'customer' | 'referral_network' | null;
+  /** Referral partners: the business they represent. */
+  business_name?: string | null;
   /** Most recent hail ≥ 1 in within 3 mi (storm coverage, 2026-10-09). */
   last_hail_at?: string | null;
   last_hail_size?: number | null;

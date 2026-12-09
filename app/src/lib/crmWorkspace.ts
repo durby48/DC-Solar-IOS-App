@@ -21,6 +21,7 @@ import { fetchThreads, type CommsMessage, type CommsThread } from '@/lib/comms';
 import {
   fetchCrmCustomers,
   fetchCustomerSummaries,
+  isReferralContact,
   type CustomerFinanceRow,
   type CustomerJob,
   type CustomerNote,
@@ -90,6 +91,13 @@ export interface WorkspaceRecord {
   serviceStatus?: 'unpaid' | 'paid' | null;
   /** Customers only: the name of the existing customer this may duplicate. */
   duplicateOfName?: string | null;
+  /**
+   * A referral-network partner (2026-12-09): a `customers` row with
+   * contact_type 'referral_network'. Same kind ('customer') so the detail
+   * pane, texting and notes work; the Referral network lens shows them and the
+   * Customers lens and counts leave them out.
+   */
+  referral?: boolean;
 }
 
 export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
@@ -200,6 +208,7 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
         : 'unpaid'
       : null;
     const currentUnpaid = current && isServiceJob(current) && !current.service_paid_at;
+    const referral = isReferralContact(c);
     records.push({
       key: `customer:${c.id}`,
       kind: 'customer',
@@ -209,7 +218,9 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
       phoneE164: c.phone_e164 ?? toE164(c.phone),
       email: c.email ?? null,
       address: c.address,
-      subtitle: current
+      subtitle: referral && !current
+        ? `${c.business_name ?? 'Referral partner'} · Referral network`
+        : current
         ? `${current.job_number ?? current.name} · ${current.stage ?? 'No stage'}${currentUnpaid ? ' · Not paid' : ''}`
         : jobs.length === 0
           ? 'No jobs yet'
@@ -224,6 +235,7 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
       summary,
       serviceStatus,
       duplicateOfName: c.possible_duplicate_of ? (nameById.get(c.possible_duplicate_of) ?? 'another customer') : null,
+      referral,
     });
   }
 
@@ -266,7 +278,7 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
  * The sales view splits leads in two (2026-10-05): PROSPECTS are leads nobody
  * has contacted yet (`new`), WORKING leads are everything after that.
  */
-export type RecordFilter = RecordKind | 'all' | 'prospect' | 'working' | 'unassigned' | 'not_interested';
+export type RecordFilter = RecordKind | 'all' | 'prospect' | 'working' | 'unassigned' | 'not_interested' | 'referral';
 
 /** A lead marked Not interested (status 'lost'). */
 export function isNotInterested(r: WorkspaceRecord): boolean {
@@ -298,11 +310,16 @@ export function filterRecords(
       if (!isNotInterested(r)) return false;
     } else if (kind === 'unassigned') {
       if (!isUnassigned(r)) return false;
+    } else if (kind === 'referral') {
+      if (!r.referral) return false;
+    } else if (kind === 'customer') {
+      if (r.kind !== 'customer' || r.referral) return false;
     } else if (kind !== 'all' && r.kind !== kind) return false;
     if (!q) return true;
     if (r.name.toLowerCase().includes(q)) return true;
     if (r.email?.toLowerCase().includes(q)) return true;
     if (r.address?.toLowerCase().includes(q)) return true;
+    if (r.customer?.business_name?.toLowerCase().includes(q)) return true;
     if (r.currentJob?.job_number?.toLowerCase().includes(q)) return true;
     if (digits.length >= 3 && r.phoneE164?.includes(digits)) return true;
     return false;

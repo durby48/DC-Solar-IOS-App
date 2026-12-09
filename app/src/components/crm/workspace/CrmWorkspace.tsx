@@ -104,7 +104,7 @@ import { firstName, loadStaffNames } from '@/lib/staffNames';
 const WIDE = 1100;
 // Rep colours are TEXT on the cream row (owner pill), so every one is a 4.5:1+ jewel tone.
 const OWNER_COLORS = [colors.ocean, colors.amber, colors.violet, colors.teal, colors.coral, colors.lime, colors.rose];
-const LENSES: ListMode[] = ['all', 'customer', 'lead', 'prospect', 'working', 'unassigned', 'not_interested', 'tasks', 'jobs'];
+const LENSES: ListMode[] = ['all', 'customer', 'lead', 'prospect', 'working', 'unassigned', 'not_interested', 'referral', 'tasks', 'jobs'];
 const MEDIUM = 760;
 
 /**
@@ -125,7 +125,7 @@ function parseRemembered(raw: string | null): Remembered {
     return {
       selectedKey: typeof parsed.selectedKey === 'string' ? parsed.selectedKey : null,
       kind:
-        kind === 'customer' || kind === 'lead' || kind === 'prospect' || kind === 'working' || kind === 'unassigned' || kind === 'tasks' || kind === 'jobs'
+        kind === 'customer' || kind === 'lead' || kind === 'prospect' || kind === 'working' || kind === 'unassigned' || kind === 'referral' || kind === 'tasks' || kind === 'jobs'
           ? kind
           : 'all',
     };
@@ -617,7 +617,8 @@ export function CrmWorkspace() {
   const taskBadge = useMemo(() => countDueNow(tasks), [tasks]);
   const totals = useMemo(
     () => ({
-      customers: roleRecords.filter((r) => r.kind === 'customer').length,
+      customers: roleRecords.filter((r) => r.kind === 'customer' && !r.referral).length,
+      referral: roleRecords.filter((r) => r.referral).length,
       leads: roleRecords.filter((r) => r.kind === 'lead').length,
       prospects: roleRecords.filter(isProspect).length,
       working: roleRecords.filter((r) => r.kind === 'lead' && !isProspect(r) && r.lead?.status !== 'lost').length,
