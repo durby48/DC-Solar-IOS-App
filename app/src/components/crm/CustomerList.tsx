@@ -22,6 +22,7 @@ import {
   addCustomer,
   convertLeadToCustomer,
   fetchCrmCustomers,
+  isReferralContact,
   fetchCustomerAvatarUrls,
   fetchCustomerHouseArtUrls,
   fetchCustomerSummaries,
@@ -58,6 +59,7 @@ type FilterKey =
   | 'inPortal'
   | 'notInPortal'
   | 'leads'
+  | 'referral'
   | 'archived';
 
 /**
@@ -92,6 +94,7 @@ const FILTERS: { value: FilterKey; label: string; needsMetrics: boolean }[] = [
   { value: 'inPortal', label: 'In portal', needsMetrics: false },
   { value: 'notInPortal', label: 'Not in portal', needsMetrics: false },
   { value: 'leads', label: 'Leads', needsMetrics: false },
+  { value: 'referral', label: 'Referral network', needsMetrics: false },
   { value: 'archived', label: 'Archived', needsMetrics: false },
 ];
 
@@ -289,6 +292,10 @@ export function CustomerList({
     if (leadsOnly) return [];
     const wantArchived = filter === 'archived';
     let rows = customers.filter((c) => (wantArchived ? c.archived_at != null : c.archived_at == null));
+    // Referral-network partners (2026-12-09) are not customers: only the
+    // "Referral network" choice shows them (and Archived, if archived).
+    if (filter === 'referral') rows = rows.filter((c) => isReferralContact(c));
+    else if (!wantArchived) rows = rows.filter((c) => !isReferralContact(c));
 
     if (filter === 'openJobs') {
       rows = rows.filter((c) => (summaries.get(c.id)?.openJobs ?? 0) > 0);
@@ -308,6 +315,7 @@ export function CustomerList({
         if (c.name.toLowerCase().includes(q)) return true;
         if ((c.email ?? '').toLowerCase().includes(q)) return true;
         if ((c.address ?? '').toLowerCase().includes(q)) return true;
+        if ((c.business_name ?? '').toLowerCase().includes(q)) return true;
         if (digits.length >= 3) {
           const phoneDigits = (c.phone ?? '').replace(/\D/g, '');
           if (phoneDigits.includes(digits)) return true;
@@ -357,6 +365,9 @@ export function CustomerList({
     if (leadsOnly) return leads.length === 1 ? '1 lead' : `${leads.length} leads`;
     if (filter === 'archived') {
       return visible.length === 1 ? '1 archived customer' : `${visible.length} archived`;
+    }
+    if (filter === 'referral') {
+      return visible.length === 1 ? '1 referral partner' : `${visible.length} referral partners`;
     }
     return visible.length === 1 ? '1 customer' : `${visible.length} customers`;
   }, [auth, listState, leadsOnly, filter, leads.length, visible.length]);
@@ -496,6 +507,7 @@ export function CustomerList({
       else if (summary.invoiced > 0.005) bits.push('paid up');
     }
     if (enrolled.has(customer.id)) bits.push('in portal');
+    if (isReferralContact(customer)) bits.unshift(customer.business_name ?? 'Referral partner');
 
     return (
       <Pressable
@@ -592,7 +604,7 @@ export function CustomerList({
 
       {!leadsOnly && listState === 'ok' ? (
         <Text style={styles.sectionTitle}>
-          {filter === 'archived' ? 'Archived' : 'Customers'}
+          {filter === 'archived' ? 'Archived' : filter === 'referral' ? 'Referral network' : 'Customers'}
         </Text>
       ) : null}
     </View>

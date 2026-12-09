@@ -380,6 +380,9 @@ export function DetailPanel({
           </View>
         ) : (
           <>
+            {record.referral ? (
+              <Fact label="Referral network" value={record.customer?.business_name ?? 'Referral partner'} />
+            ) : null}
             <Fact label="Phone" value={record.phoneE164 ? formatPhone(record.phoneE164) : record.phone} />
             <Fact label="Email" value={record.email} />
             <Fact label="Address" value={record.address} />
