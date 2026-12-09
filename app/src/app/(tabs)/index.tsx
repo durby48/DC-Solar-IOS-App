@@ -203,6 +203,20 @@ export default function HomeScreen() {
               </Card>
             </FadeInUp>
 
+            {/* Digital business card (2026-12-09) — one tap from Home, for everyone. */}
+            <FadeInUp index={0}>
+              <Card padded={false}>
+                <ListRow
+                  icon="qr-code"
+                  iconColor={hubColors.crm.fg}
+                  iconBackground={hubColors.crm.bg}
+                  title="My business card"
+                  subtitle="Show the QR or send your contact"
+                  onPress={() => router.push('/my-card' as never)}
+                />
+              </Card>
+            </FadeInUp>
+
             {/* Jarvis (build 43) — admins only; hands off to the Claude app. Gated by IN_APP_ASSISTANT_ENABLED. */}
             {isAdmin && IN_APP_ASSISTANT_ENABLED ? (
               <FadeInUp index={0}>

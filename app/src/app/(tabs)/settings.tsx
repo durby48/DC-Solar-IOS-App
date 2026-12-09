@@ -91,6 +91,7 @@ function SalesSettings() {
           ) : null}
           {/* Hail after-care (2026-10-09): storms that hit your leads / customers. */}
           <ListRow icon="thunderstorm" title="Storm reports" subtitle="Hail that hit your leads and customers" onPress={() => go('/storm-reports')} divider />
+          <ListRow icon="qr-code" title="My business card" subtitle="QR code and contact file to share" onPress={() => go('/my-card')} divider />
           <ListRow icon="library" title="Sales resources" subtitle="Brochure, call script, objections" onPress={() => go('/resources')} divider />
           <ListRow icon="cash" title="My commission" subtitle="This pay period and past ones" onPress={() => go('/commission')} divider />
           <ListRow icon="map" title="Lead map" subtitle="Your prospects and customers, pinned" onPress={() => go('/lead-map')} divider />

@@ -116,6 +116,7 @@ export const HUBS: readonly Hub[] = [
 export const HUB_ITEMS: readonly HubItem[] = [
   // ---- CRM ----
   { key: 'customers', title: 'Customers', icon: 'people', href: '/customers', hub: 'crm', tone: 'crm', gate: 'all', badge: 'unread', subtitle: 'Every customer record' },
+  { key: 'my-card', title: 'My business card', icon: 'qr-code', href: '/my-card' as never, hub: 'crm', tone: 4, gate: 'all', subtitle: 'QR code and contact file to share' },
   { key: 'contacts', title: 'Contacts', icon: 'person-circle', href: '/phone/contacts' as never, hub: 'crm', tone: 'crm', gate: 'all', subtitle: 'Company directory' },
   { key: 'leads', title: 'Leads', icon: 'person-add', href: '/leads' as never, hub: 'crm', tone: 3, gate: 'admin', subtitle: 'New inquiries and projections' },
   { key: 'assign-leads', title: 'Assign leads', icon: 'people', href: '/assign-leads' as never, hub: 'crm', tone: 2, gate: 'admin', subtitle: 'Filter leads and hand them out' },

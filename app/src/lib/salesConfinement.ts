@@ -28,6 +28,7 @@ const ALLOWED = [
   '/commission',
   '/plans',
   '/saved-texts',
+  '/my-card',
   '/do-not-disturb',
   '/notifications',
   '/alerts',
