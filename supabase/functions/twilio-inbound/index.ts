@@ -31,7 +31,8 @@
  *   • insert the inbound `messages` row, including any MMS media URLs;
  *   • push the admins through the existing `notify` function;
  *   • outside business hours (America/Chicago) reply with the configured
- *     after-hours text as TwiML and log that reply as its own outbound row.
+ *     after-hours text as TwiML and log that reply as its own outbound row —
+ *     unless we've texted that number in the last 12 hours (live thread).
  *
  * Deployed with verify_jwt FALSE — Twilio does not carry a Supabase JWT.
  * Always answers Content-Type: text/xml, because anything else makes Twilio
@@ -53,6 +54,8 @@ const COMPANY = 'dc-solar';
 const OPT_OUT_WORDS = new Set(['stop', 'stopall', 'unsubscribe', 'cancel', 'end', 'quit', 'revoke']);
 const OPT_IN_WORDS = new Set(['start', 'unstop', 'yes']);
 const TIME_ZONE = 'America/Chicago';
+/** No after-hours auto-reply if we've texted this number within this many hours. */
+const AUTOREPLY_QUIET_HOURS = 12;
 
 function xml(body: string, status = 200): Response {
   return new Response(body, {
@@ -421,6 +424,25 @@ Deno.serve(async (req) => {
       ? nowMinutes >= start && nowMinutes < end
       : nowMinutes >= start || nowMinutes < end;
     if (openNow) return xml('<Response/>');
+
+    // 2026-12-08 (Devon): no auto-reply into a live conversation. Devon texted
+    // a lead at 8:16 pm, she answered at 8:32 pm, and the "we are out of the
+    // office" text went out on top of his own replies. If anyone on our side
+    // (a person, or this auto-reply itself) has texted this number in the
+    // last AUTOREPLY_QUIET_HOURS, stay quiet — someone is already on it, or
+    // they've already had the after-hours notice once tonight.
+    const quietSince = new Date(Date.now() - AUTOREPLY_QUIET_HOURS * 3600_000).toISOString();
+    const { data: recentOut, error: recentErr } = await admin
+      .from('messages')
+      .select('id')
+      .eq('company', COMPANY)
+      .eq('channel', 'sms')
+      .eq('direction', 'out')
+      .eq('to_number', from)
+      .gte('created_at', quietSince)
+      .limit(1);
+    // If the lookup itself fails, err on the side of NOT texting the customer.
+    if (recentErr || (recentOut && recentOut.length > 0)) return xml('<Response/>');
 
     // Log our own reply so the thread reads correctly in the app.
     await admin.from('messages').insert({
