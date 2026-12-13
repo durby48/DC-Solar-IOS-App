@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { TellBoardSheet } from '@/components/board/TellBoardSheet';
 import { colors } from '@/constants/theme';
 import {
   beginListening,
@@ -16,17 +17,18 @@ import {
 import { tapLight, tapMedium } from '@/lib/haptics';
 
 /**
- * The floating assistant mic (build 43, 2026-12-07) — admins, bottom-right on
- * every screen, part of the FAB stack in components/KeypadFab.
+ * "Tell the board" — the floating admin mic (build 43, 2026-12-07; became the
+ * Boardroom's mic 2026-12-13). Admins, bottom-right on every screen, part of
+ * the FAB stack in components/KeypadFab.
  *
  *   HOLD   → listen (live transcript in a bubble beside it)
- *   LET GO → the words land in Jarvis's text box and the Jarvis screen opens,
- *            where "Ask Claude" / "Send to Claude Code" hand them to the
- *            Claude app (no Anthropic API, no server call — 2026-12-07 rework)
- *   TAP    → open the Jarvis screen (or, while it listens/talks, stop it)
+ *   LET GO → the confirm sheet (components/board/TellBoardSheet): edit the
+ *            words, pick the whole board or one agent, then SAVE AS A BOARD
+ *            MEMORY or MAKE A TASK. Nothing is saved without a tap.
+ *   TAP    → open the Boardroom (or, while it listens/talks, stop it)
  *
- * On a build without speech recognition (builds 38–42, the web) a press just
- * opens the assistant screen, which has the text box.
+ * Without speech recognition (builds 38–42, Firefox) a press just opens the
+ * Boardroom. Jarvis (/assistant) is still routable but no longer reached here.
  */
 
 const HOLD_MS = 280;
@@ -36,6 +38,7 @@ export function AssistantMic({ bottom, size }: { bottom: number; size: number })
   const pressedAt = useRef(0);
   const holding = useRef(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [heard, setHeard] = useState<string | null>(null);
 
   useEffect(() => {
     void loadAssistantSettings();
@@ -51,7 +54,7 @@ export function AssistantMic({ bottom, size }: { bottom: number; size: number })
       holding.current = true;
       tapMedium();
       clearAssistantError();
-      void beginListening(() => router.push('/assistant' as never));
+      void beginListening((text) => setHeard(text));
     }, HOLD_MS);
   };
 
@@ -69,7 +72,7 @@ export function AssistantMic({ bottom, size }: { bottom: number; size: number })
       stopAll();
       return;
     }
-    router.push('/assistant' as never);
+    router.push('/boardroom' as never);
   };
 
   let bubble: string | null = null;
@@ -86,11 +89,11 @@ export function AssistantMic({ bottom, size }: { bottom: number; size: number })
         <Pressable
           onPress={() => {
             clearAssistantError();
-            router.push('/assistant' as never);
+            router.push('/boardroom' as never);
           }}
           style={[styles.bubble, a.error && a.phase === 'idle' ? styles.bubbleError : null]}
           accessibilityRole="button"
-          accessibilityLabel="Open Jarvis">
+          accessibilityLabel="Open the Boardroom">
           <Text style={styles.bubbleText} numberOfLines={4}>
             {bubble}
           </Text>
@@ -101,7 +104,7 @@ export function AssistantMic({ bottom, size }: { bottom: number; size: number })
         onPressOut={onPressOut}
         delayLongPress={HOLD_MS}
         accessibilityRole="button"
-        accessibilityLabel={canListen ? 'Jarvis. Hold to talk, tap to open.' : 'Open Jarvis'}
+        accessibilityLabel={canListen ? 'Tell the board. Hold to talk, tap to open the Boardroom.' : 'Open the Boardroom'}
         hitSlop={6}
         style={({ pressed }) => [
           styles.button,
@@ -110,6 +113,7 @@ export function AssistantMic({ bottom, size }: { bottom: number; size: number })
         ]}>
         <Ionicons name={icon} size={24} color={iconColor} />
       </Pressable>
+      <TellBoardSheet visible={heard !== null} initialText={heard ?? ''} onClose={() => setHeard(null)} />
     </View>
   );
 }

@@ -32,8 +32,9 @@ import { useRoleGate } from '@/lib/role';
  * screen, the public pages and — on a phone-sized screen — inside a CRM
  * message thread, where it would cover the composer (Conversation hides it).
  *
- * THE FAB STACK (build 43, 2026-12-07): admins also get the assistant's
- * press-and-hold MIC (components/assistant/AssistantMic) in the same corner —
+ * THE FAB STACK (build 43, 2026-12-07): admins also get the press-and-hold
+ * MIC (components/assistant/AssistantMic; "Tell the board" since 2026-12-13 —
+ * saves what he says as a Boardroom memory or a task) in the same corner —
  * one slot above the keypad button when that shows. The mic hides while a
  * call is live (Twilio owns the audio; `useAssistantCallGuard` also stops any
  * listening / speaking the moment one starts) and on the assistant screen
@@ -47,8 +48,8 @@ const HIDDEN = ['/keypad', '/call', '/brochure', '/join', '/card-saved', '/set-p
 const TAB_ROUTES = ['/', '/workspace', '/schedule', '/calendar', '/map', '/settings', '/more', '/pipeline', '/customers'];
 /** Screens with their own bar along the bottom: sit above it. */
 const BOTTOM_BARS: Record<string, number> = { '/assign-leads': 64 };
-/** Where the assistant mic steps aside (its own screen has a big one). */
-const MIC_HIDDEN = ['/assistant'];
+/** Where the mic steps aside: screens with their own (Jarvis, the Boardroom's reply mic). */
+const MIC_HIDDEN = ['/assistant', '/boardroom'];
 const SIZE = 52;
 
 /** Which record the current route has open, for "this customer" / "this job". */

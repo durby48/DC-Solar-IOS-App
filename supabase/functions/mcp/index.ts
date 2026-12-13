@@ -34,6 +34,11 @@
  * low-risk writes (add_note, create_task). Nothing sends a text or email and
  * nothing moves money. Every call is written to mcp_audit.
  *
+ * BOARDROOM (2026-12-13, docs/BOARDROOM.md): get_board_context,
+ * post_board_briefing, save_board_memory, list_board_memory, and the read-only
+ * quality_check / billing_check that the weekday "homework" session uses to
+ * write each agent's briefing into the app (migration 2026-12-13_boardroom.sql).
+ *
  * verify_jwt OFF (the function checks its own tokens). Uses the project
  * secrets SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY and the
  * QuickBooks secrets shared with qbo-books.
@@ -946,6 +951,274 @@ const TOOLS: ToolDef[] = [
       return { saved: true, task_id: data.id, due_at: data.due_at, assigned_to: assignTo };
     },
   },
+  // ---------------------------------------------------------------- Boardroom (2026-12-13)
+  // The Boardroom's "homework" (a scheduled Claude session, ~5:45 AM Central on
+  // weekdays) reads the business with the tools above plus quality_check and
+  // billing_check, then writes one briefing per agent with post_board_briefing.
+  // Storage: migration 2026-12-13_boardroom.sql. Docs: docs/BOARDROOM.md.
+  {
+    name: 'get_board_context',
+    title: 'Boardroom context',
+    description: 'Start of the Boardroom homework. Returns today\'s date in Central time, the board\'s agents (key, name, role, what they cover), everything the board has been told to remember (active memory, per agent and "board" for all), the previous meeting\'s replies from Devon and its headlines, and which briefings are already posted for the date. Read memory first and follow it.',
+    inputSchema: { type: 'object', properties: { meeting_date: str('YYYY-MM-DD (default today, Central)') } },
+    async run(a, c) {
+      const date = isISODate(a.meeting_date) ? a.meeting_date : todayCentral();
+      const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+      const [agents, memory, posted, lastLog, lastBrief] = await Promise.all([
+        db.from('board_agents').select('key, display_name, role, brief, sort_order').eq('company', c.company).eq('enabled', true).order('sort_order'),
+        db.from('board_memory').select('id, agent_key, kind, body, source, created_at').eq('company', c.company).eq('active', true).order('created_at'),
+        db.from('board_briefings').select('agent_key, headline, updated_at').eq('company', c.company).eq('meeting_date', date),
+        db.from('board_meeting_log').select('meeting_date').eq('company', c.company).lt('meeting_date', date).order('meeting_date', { ascending: false }).limit(1),
+        db.from('board_briefings').select('meeting_date').eq('company', c.company).lt('meeting_date', date).order('meeting_date', { ascending: false }).limit(1),
+      ]);
+      if (agents.error) throw new ToolError(`The Boardroom tables are missing (apply 2026-12-13_boardroom.sql): ${agents.error.message}`);
+      const prevDate = [lastLog.data?.[0]?.meeting_date, lastBrief.data?.[0]?.meeting_date].filter(Boolean).sort().pop() ?? null;
+      let previous: Record<string, unknown> | null = null;
+      if (prevDate) {
+        const [replies, briefs] = await Promise.all([
+          db.from('board_meeting_log').select('agent_key, reply_transcript, outcome, task_title, question, answer, created_at').eq('company', c.company).eq('meeting_date', prevDate).order('created_at'),
+          db.from('board_briefings').select('agent_key, headline').eq('company', c.company).eq('meeting_date', prevDate),
+        ]);
+        previous = { date: prevDate, devon_replies: replies.data ?? [], headlines: briefs.data ?? [] };
+      }
+      const mem: Record<string, unknown[]> = {};
+      for (const m of (memory.data ?? []) as Record<string, any>[]) (mem[m.agent_key] ??= []).push({ id: m.id, kind: m.kind, text: m.body, source: m.source, since: String(m.created_at).slice(0, 10) });
+      return {
+        meeting_date: date, weekday, timezone: TZ, meeting_time: '6:45 AM Central, weekdays',
+        is_meeting_day: !['Saturday', 'Sunday'].includes(weekday),
+        agents: agents.data ?? [], memory: mem, previous_meeting: previous,
+        already_posted: posted.data ?? [],
+        card_format: {
+          title: 'short label (required)', value: 'the number or status, e.g. "$4,250" or "3 jobs"', detail: 'one sentence',
+          severity: 'info | good | warn | urgent',
+          link: '{ kind: "job", id: job uuid or DC-26xxx } | { kind: "customer"|"lead", id: uuid } | { kind: "route", route: "/financials" }',
+        },
+      };
+    },
+  },
+  {
+    name: 'post_board_briefing',
+    title: 'Post a Boardroom briefing',
+    description: 'Write (or replace) one agent\'s briefing for a meeting date. spoken_script is read aloud in the app: 150–300 words, plain spoken sentences, no markdown, lists, URLs or emoji, numbers said naturally. cards (up to 12) show on screen; give each a title, value, one-sentence detail, severity (info/good/warn/urgent) and a link to the job/customer/lead or app route it is about. Report only — never claim something was sent or changed.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: str('Agent key from get_board_context (marketing, cfo, quality, growth, invoices, portfolio)'),
+        meeting_date: str('YYYY-MM-DD (default today, Central)'),
+        headline: str('One line, under 120 characters'),
+        spoken_script: str('What the agent says, 150–300 words'),
+        cards: {
+          type: 'array', maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' }, value: { type: 'string' }, detail: { type: 'string' },
+              severity: { type: 'string', enum: ['info', 'good', 'warn', 'urgent'] },
+              link: { type: 'object', properties: { kind: { type: 'string', enum: ['job', 'customer', 'lead', 'route'] }, id: { type: 'string' }, route: { type: 'string' } } },
+            },
+            required: ['title'],
+          },
+        },
+      },
+      required: ['agent', 'headline', 'spoken_script'],
+    },
+    async run(a, c) {
+      const key = String(a.agent ?? '').trim().toLowerCase();
+      const { data: agent } = await db.from('board_agents').select('key').eq('company', c.company).eq('key', key).maybeSingle();
+      if (!agent) throw new ToolError(`Unknown agent "${key}". Use a key from get_board_context.`);
+      const date = a.meeting_date == null || a.meeting_date === '' ? todayCentral() : a.meeting_date;
+      if (!isISODate(date)) throw new ToolError('meeting_date must be YYYY-MM-DD.');
+      const headline = String(a.headline ?? '').trim().slice(0, 200);
+      const script = String(a.spoken_script ?? '').trim();
+      if (!headline) throw new ToolError('headline is required.');
+      if (!script) throw new ToolError('spoken_script is required.');
+      if (script.length > 8000) throw new ToolError('spoken_script is too long — aim for 150–300 words.');
+      const rawCards = Array.isArray(a.cards) ? a.cards.slice(0, 12) : [];
+      const cards: Record<string, unknown>[] = [];
+      for (const raw of rawCards) {
+        const r = (raw ?? {}) as Record<string, any>;
+        const title = String(r.title ?? '').trim().slice(0, 120);
+        if (!title) continue;
+        const severity = ['info', 'good', 'warn', 'urgent'].includes(r.severity) ? r.severity : 'info';
+        const card: Record<string, unknown> = { title, severity };
+        if (r.value != null && String(r.value).trim()) card.value = String(r.value).trim().slice(0, 60);
+        if (r.detail != null && String(r.detail).trim()) card.detail = String(r.detail).trim().slice(0, 400);
+        const l = r.link as Record<string, any> | undefined;
+        if (l && typeof l === 'object') {
+          const kind = String(l.kind ?? '');
+          const id = typeof l.id === 'string' ? l.id.trim() : '';
+          if (kind === 'job' && id) {
+            if (UUID_RE.test(id)) card.link = { kind, id };
+            else {
+              const r2 = await resolveJob(c.company, id).catch(() => null);
+              if (r2?.job) card.link = { kind, id: r2.job.id, label: r2.job.job_number };
+            }
+          } else if ((kind === 'customer' || kind === 'lead') && UUID_RE.test(id)) card.link = { kind, id };
+          else if (kind === 'route' && typeof l.route === 'string' && /^\/[A-Za-z0-9/_\-?=&:.%]*$/.test(l.route) && l.route.length < 200) card.link = { kind, route: l.route };
+        }
+        cards.push(card);
+      }
+      const { data, error } = await db.from('board_briefings').upsert({
+        company: c.company, agent_key: key, meeting_date: date, headline, spoken_script: script, cards,
+        source: 'homework', updated_at: new Date().toISOString(),
+      }, { onConflict: 'company,agent_key,meeting_date' }).select('id, updated_at').single();
+      if (error) throw new ToolError(`Could not save the briefing: ${error.message}`);
+      return { saved: true, briefing_id: data.id, agent: key, meeting_date: date, cards: cards.length, words: script.split(/\s+/).length };
+    },
+  },
+  {
+    name: 'save_board_memory',
+    title: 'Save a Boardroom memory',
+    description: 'Remember something for the board (agent "board") or one agent: a preference ("Devon wants overdue invoices over 30 days only"), an instruction ("always mention the Lee\'s Summit BNI referrals"), or something to watch ("watch DC-26045 until it is paid"). Read it back to the user and get a yes first.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: str('"board" for everyone, or an agent key'),
+        text: str('The memory, one or two sentences'),
+        kind: { type: 'string', enum: ['preference', 'instruction', 'watch'] },
+      },
+      required: ['text'],
+    },
+    async run(a, c) {
+      const key = String(a.agent ?? 'board').trim().toLowerCase() || 'board';
+      const body = String(a.text ?? '').trim();
+      if (!body) throw new ToolError('The memory is empty.');
+      if (body.length > 2000) throw new ToolError('Keep a memory under 2000 characters.');
+      const kind = ['preference', 'instruction', 'watch'].includes(a.kind) ? a.kind : 'preference';
+      if (key !== 'board') {
+        const { data } = await db.from('board_agents').select('key').eq('company', c.company).eq('key', key).maybeSingle();
+        if (!data) throw new ToolError(`Unknown agent "${key}".`);
+      }
+      const { data: dup } = await db.from('board_memory').select('id').eq('company', c.company).eq('agent_key', key).eq('active', true).eq('body', body).maybeSingle();
+      if (dup) return { saved: true, memory_id: dup.id, note: 'Already remembered.' };
+      const { data, error } = await db.from('board_memory').insert({ company: c.company, agent_key: key, body, kind, source: 'claude', created_by: c.email }).select('id').single();
+      if (error) throw new ToolError(`Could not save the memory: ${error.message}`);
+      return { saved: true, memory_id: data.id, agent: key, kind };
+    },
+  },
+  {
+    name: 'list_board_memory',
+    title: 'Boardroom memory',
+    description: 'What the board remembers: active memories (preferences, instructions, things to watch), for one agent or all. include_inactive also returns retired ones.',
+    inputSchema: { type: 'object', properties: { agent: str('An agent key or "board"; omit for all'), include_inactive: { type: 'boolean' } } },
+    async run(a, c) {
+      let q = db.from('board_memory').select('id, agent_key, kind, body, source, active, created_by, created_at').eq('company', c.company);
+      if (typeof a.agent === 'string' && a.agent.trim()) q = q.eq('agent_key', a.agent.trim().toLowerCase());
+      if (!a.include_inactive) q = q.eq('active', true);
+      const { data, error } = await q.order('agent_key').order('created_at').limit(500);
+      if (error) throw new ToolError(error.message);
+      return { memories: data ?? [] };
+    },
+  },
+  {
+    name: 'quality_check',
+    title: 'Quality check',
+    description: 'Paperwork gaps on active and recently completed jobs: no photos, no logged hours (manual hours or clock-ins), no contract on file, and missing before/after photos (by caption, else by upload time vs. the work days — approximate). Also receipts in the last N days that are not tagged to a job. For the Quality Control agent.',
+    inputSchema: { type: 'object', properties: { completed_within_days: { type: 'integer', minimum: 1, maximum: 365, description: 'Include Complete jobs finished in the last N days (default 60)' } } },
+    async run(a, c) {
+      const days = Math.min(Math.max(Number(a.completed_within_days) || 60, 1), 365);
+      const since = todayCentral(-days);
+      const { data: jobRows, error } = await db.from('jobs').select('id, job_number, name, stage, completed_on, created_at, is_internal, customers(name)').eq('company', c.company);
+      if (error) throw new ToolError(error.message);
+      const ACTIVE = new Set(['Pending Removal', 'Pending Reinstall', 'Pending Install', 'Pending Permit', 'Pending Payment', 'Service Call']);
+      const jobs = ((jobRows ?? []) as Record<string, any>[]).filter((j) => !j.is_internal && (
+        ACTIVE.has(j.stage) || (j.stage === 'Complete' && (j.completed_on ? j.completed_on >= since : String(j.created_at).slice(0, 10) >= since))));
+      const ids = jobs.map((j) => j.id);
+      const none = { data: [] as Record<string, any>[] };
+      const [photos, hours, clocks, docs, contracts, workDays, receipts] = await Promise.all([
+        ids.length ? db.from('job_photos').select('job_id, caption, created_at').in('job_id', ids).limit(10000) : none,
+        ids.length ? db.from('employee_hours').select('job_id, hours').in('job_id', ids).limit(10000) : none,
+        ids.length ? db.from('time_entries').select('job_id').in('job_id', ids).limit(10000) : none,
+        ids.length ? db.from('job_documents').select('job_id').eq('doc_type', 'contract').in('job_id', ids) : none,
+        ids.length ? db.from('finance_entries').select('job_id').eq('type', 'contract').neq('status', 'void').in('job_id', ids) : none,
+        ids.length ? db.from('job_schedule_dates').select('job_id, work_date').in('job_id', ids) : none,
+        db.from('receipts').select('id, created_at, employee, amount, description, category, status').eq('company', c.company).is('job_id', null)
+          .neq('status', 'rejected').gte('created_at', `${since}T00:00:00Z`).order('created_at', { ascending: false }).limit(200),
+      ]);
+      const by = <T extends Record<string, any>>(rows: T[] | null) => {
+        const m = new Map<string, T[]>();
+        for (const r of rows ?? []) { const k = r.job_id as string; if (!m.has(k)) m.set(k, []); m.get(k)!.push(r); }
+        return m;
+      };
+      const P = by(photos.data as any[]), H = by(hours.data as any[]), T = by(clocks.data as any[]), W = by(workDays.data as any[]);
+      const hasContract = new Set([...(docs.data ?? []), ...(contracts.data ?? [])].map((r: any) => r.job_id));
+      const AFTER_WORK = new Set(['Pending Reinstall', 'Pending Install', 'Pending Payment', 'Complete']);
+      const out: Record<string, unknown>[] = [];
+      for (const j of jobs) {
+        const ph = P.get(j.id) ?? [];
+        const hrs = money((H.get(j.id) ?? []).reduce((s, r) => s + num(r.hours), 0));
+        const clockIns = (T.get(j.id) ?? []).length;
+        const missing: string[] = [];
+        if (!ph.length) missing.push('photos');
+        if (hrs <= 0 && clockIns === 0) missing.push('hours');
+        if (!hasContract.has(j.id) && j.stage !== 'Service Call') missing.push('contract');
+        let beforeAfter: Record<string, unknown> | null = null;
+        if (ph.length && AFTER_WORK.has(j.stage)) {
+          const wd = (W.get(j.id) ?? []).map((r) => String(r.work_date)).sort();
+          const day = (p: any) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(p.created_at));
+          const before = ph.some((p) => /before/i.test(p.caption ?? '')) || (wd.length > 0 && ph.some((p) => day(p) <= wd[0]));
+          const after = ph.some((p) => /after|finished|complete/i.test(p.caption ?? '')) || (wd.length > 0 && ph.some((p) => day(p) >= wd[wd.length - 1]));
+          beforeAfter = { before, after };
+          if (!before) missing.push('before photos');
+          if (!after) missing.push('after photos');
+        }
+        if (missing.length) out.push({
+          job_id: j.id, job_number: j.job_number, job: j.name, customer: j.customers?.name ?? null, stage: j.stage, completed_on: j.completed_on,
+          missing, photos: ph.length, logged_hours: hrs, clock_ins: clockIns, contract_on_file: hasContract.has(j.id), before_after: beforeAfter,
+        });
+      }
+      return {
+        checked_jobs: jobs.length, window: { completed_since: since },
+        jobs_with_gaps: out,
+        receipts_without_job: receipts.data ?? [],
+        note: 'before/after uses captions first, else upload date vs. the first/last work day — approximate.',
+      };
+    },
+  },
+  {
+    name: 'billing_check',
+    title: 'Billing check',
+    description: 'Money that needs chasing, from the app ledger: jobs where the work is done but no invoice exists, invoices still in draft (not sent), open balances grouped by age of the last invoice (0–30, 31–60, 61–90, 90+ days), and Complete jobs with nothing paid. For the Fractional CFO and Invoices & Reviews agents.',
+    inputSchema: { type: 'object', properties: {} },
+    async run(_a, c) {
+      const today = todayCentral();
+      const [{ data: jobRows, error }, entries, { data: past }] = await Promise.all([
+        db.from('jobs').select('id, job_number, name, stage, completed_on, is_internal, customer_id, customers(name, email, phone)').eq('company', c.company),
+        entriesFor(c.company, {}),
+        db.from('job_schedule_dates').select('job_id').eq('company', c.company).lt('work_date', today),
+      ]);
+      if (error) throw new ToolError(error.message);
+      const worked = new Set((past ?? []).map((r: any) => r.job_id));
+      const EARLY = new Set(['Pending Estimate', 'Pending Contract']);
+      const notInvoiced: unknown[] = [], drafts: unknown[] = [], completeUnpaid: unknown[] = [];
+      const aging: Record<string, unknown[]> = { '0-30': [], '31-60': [], '61-90': [], '90+': [] };
+      let openTotal = 0;
+      for (const j of (jobRows ?? []) as Record<string, any>[]) {
+        if (j.is_internal) continue;
+        const m = jobMoney(entries, j.id);
+        const invs = entries.filter((e) => e.job_id === j.id && e.type === 'invoice').sort((x, y) => (y.occurred_on ?? '').localeCompare(x.occurred_on ?? ''));
+        const base = { job_id: j.id, job_number: j.job_number, job: j.name, stage: j.stage, customer_id: j.customer_id, customer: j.customers?.name ?? null, customer_email: j.customers?.email ?? null };
+        const workDone = j.stage === 'Pending Payment' || j.stage === 'Complete' || !!j.completed_on || (worked.has(j.id) && !EARLY.has(j.stage));
+        if (workDone && !invs.length) notInvoiced.push({ ...base, completed_on: j.completed_on, estimate: m.estimate });
+        for (const d of invs.filter((e) => e.status === 'draft')) drafts.push({ ...base, number: d.document_number, amount: d.amount, date: d.occurred_on });
+        if (j.stage === 'Complete' && m.paid <= 0.005) completeUnpaid.push({ ...base, invoiced: m.invoiced, completed_on: j.completed_on });
+        if (m.balance > 0.005 && invs.length) {
+          const age = invs[0].occurred_on ? dayDiff(invs[0].occurred_on, today) : null;
+          const bucket = age == null || age <= 30 ? '0-30' : age <= 60 ? '31-60' : age <= 90 ? '61-90' : '90+';
+          aging[bucket].push({ ...base, balance: m.balance, invoiced: m.invoiced, paid: m.paid, last_invoice: invs[0].document_number, last_invoice_date: invs[0].occurred_on, days: age });
+          openTotal += m.balance;
+        }
+      }
+      return {
+        as_of: today, open_balance_total: money(openTotal),
+        open_by_age: aging, overdue_over_30_days: [...aging['31-60'], ...aging['61-90'], ...aging['90+']].length,
+        work_done_not_invoiced: notInvoiced, invoices_still_draft: drafts, complete_nothing_paid: completeUnpaid,
+        note: 'App ledger (finance_entries). Age is from the newest invoice date; payment terms are not stored.',
+      };
+    },
+  },
 ];
 
 const INSTRUCTIONS = [
@@ -954,6 +1227,7 @@ const INSTRUCTIONS = [
   'Dates are Central time. Job numbers look like DC-26045. When a name matches several records, ask which one.',
   'In voice conversations keep answers short: lead with the number or the answer, then offer detail.',
   'Before add_note or create_task, read back what you will save and get a yes.',
+  'The Boardroom tools (get_board_context, post_board_briefing, save_board_memory) are for the weekday 5:45 AM homework run and for "remember this for the board"; read get_board_context first and follow its memory. Briefings only report: never say anything was sent or changed.',
 ].join(' ');
 
 function toolList() {

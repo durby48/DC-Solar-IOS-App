@@ -155,22 +155,24 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'security', title: 'Security & 2FA', icon: 'shield-checkmark', href: '/security', hub: 'systems', tone: 'systems', gate: 'all' },
   { key: 'monitoring', title: 'Monitoring Logins', icon: 'pulse', href: '/more/monitoring', hub: 'systems', tone: 'systems', gate: 'admin' },
   { key: 'marketing-photos', title: 'Marketing Photos', icon: 'images', href: '/marketing-photos', hub: 'systems', tone: 6, gate: 'admin' },
-  // The voice assistant (build 43, 2026-12-07); Home also shows it as its own row for admins.
-  { key: 'assistant', title: 'Jarvis', icon: 'mic', href: '/assistant' as never, hub: 'systems', tone: 7, gate: 'admin', subtitle: 'Talk — Jarvis sends it to Claude' },
+  // The Boardroom (2026-12-13) replaced Jarvis here and on Home (admins): six
+  // report-only AI agents brief Devon by voice every weekday at 6:45 AM.
+  // /assistant (Jarvis) stays routable but is out of the menus.
+  { key: 'boardroom', title: 'Boardroom', icon: 'people', href: '/boardroom' as never, hub: 'systems', tone: 7, gate: 'admin', subtitle: 'Your AI board — weekday 6:45 AM briefing' },
   { key: 'card-catalog', title: 'Card Catalog', icon: 'library', href: '/cards/catalog', hub: 'systems', tone: 3, gate: 'admin', subtitle: 'Sync jobs to cards' },
 ];
 
 /**
- * In-app voice assistant switch (2026-12-07): ON again, as a HANDOFF. Devon chose
- * no Anthropic API — Jarvis now only captures speech on the phone and hands the
- * words to the Claude app (lib/claudeHandoff.ts), where the DC Solar connector
- * (docs/CLAUDE_CONNECTOR.md) has the data. The `assistant` edge function is not called.
- * Controls the FAB mic, the Home row and the hub entry (admins only).
+ * In-app voice switch. 2026-12-07: Jarvis as a hand-off to the Claude app.
+ * 2026-12-13: the BOARDROOM (app/boardroom.tsx, docs/BOARDROOM.md) — Devon
+ * approved the Claude API for live follow-up questions there, with a monthly
+ * cap. Controls the floating "Tell the board" mic, the Home row and the hub
+ * entry (admins only).
  */
 export const IN_APP_ASSISTANT_ENABLED = true;
 
-/** The assistant entry, for the admin-only row on Home. */
-export const ASSISTANT_ENTRY: HubItem = HUB_ITEMS.find((i) => i.key === 'assistant')!;
+/** The Boardroom entry, for the admin-only row on Home (name kept from the Jarvis era). */
+export const ASSISTANT_ENTRY: HubItem = HUB_ITEMS.find((i) => i.key === 'boardroom')!;
 
 /** One hub by key. */
 export function hubFor(key: HubKey): Hub {
@@ -181,7 +183,7 @@ export function hubFor(key: HubKey): Hub {
 
 /** The entries of one hub, in declaration order — for EVERY role. */
 export function itemsIn(hub: HubKey): HubItem[] {
-  return HUB_ITEMS.filter((item) => item.hub === hub && (IN_APP_ASSISTANT_ENABLED || item.key !== 'assistant'));
+  return HUB_ITEMS.filter((item) => item.hub === hub && (IN_APP_ASSISTANT_ENABLED || item.key !== 'boardroom'));
 }
 
 /** The whole map as (hub, items) pairs, in Home order — the Menu tab's shape. */
