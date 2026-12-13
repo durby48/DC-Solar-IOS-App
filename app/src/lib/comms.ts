@@ -788,7 +788,16 @@ export async function fetchThread(
       // twilio-inbound / twilio-send-sms; same shape as the contact variant.
       query = query.eq('lead_id', customerId);
     } else {
-      query = query.eq('customer_id', customerId);
+      // A customer that came from a lead (2026-12-13, B1/A7): the lead's
+      // earlier texts and calls belong to this thread too. The migration
+      // stamps customer_id on them; until it has run (or for a row it could
+      // not reach) also match the originating lead's id. One query, so a row
+      // carrying both ids appears once.
+      const leadIds = await originLeadIds(customerId);
+      query =
+        leadIds.length > 0
+          ? query.or(`customer_id.eq.${customerId},lead_id.in.(${leadIds.join(',')})`)
+          : query.eq('customer_id', customerId);
     }
     // The NEWEST THREAD_LIMIT rows, shown oldest first (2026-12-13: ascending
     // + limit returned the OLDEST 300, so a long thread never showed — or
@@ -801,6 +810,35 @@ export async function fetchThread(
   } catch {
     return [];
   }
+}
+
+/**
+ * The leads a customer was converted or booked from: `leads.converted_customer_id`
+ * (2026-12-13; a database without that column just errors and is skipped) and
+ * leads whose `converted_job_id` is one of the customer's jobs. Empty on any
+ * problem — the thread then falls back to the customer's own rows.
+ */
+async function originLeadIds(customerId: string): Promise<string[]> {
+  const ids = new Set<string>();
+  try {
+    const [linked, jobs] = await Promise.all([
+      supabase.from('leads').select('id').eq('company', COMPANY).eq('converted_customer_id', customerId),
+      supabase.from('jobs').select('id').eq('company', COMPANY).eq('customer_id', customerId),
+    ]);
+    if (!linked.error) for (const row of (linked.data ?? []) as { id: string }[]) ids.add(row.id);
+    const jobIds = ((jobs.data ?? []) as { id: string }[]).map((j) => j.id);
+    if (!jobs.error && jobIds.length > 0) {
+      const { data, error } = await supabase
+        .from('leads')
+        .select('id')
+        .eq('company', COMPANY)
+        .in('converted_job_id', jobIds);
+      if (!error) for (const row of (data ?? []) as { id: string }[]) ids.add(row.id);
+    }
+  } catch {
+    // fall back to the customer's own rows
+  }
+  return [...ids];
 }
 
 /**

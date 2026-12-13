@@ -27,12 +27,11 @@ import {
   type CommsSettings,
   type MessageTemplate,
 } from '@/lib/comms';
-import { addCustomerNote, type CustomerJob, type CustomerNote } from '@/lib/crm';
+import { addCustomerNote, customerIdForLead, type CustomerJob, type CustomerNote } from '@/lib/crm';
 import { type RecordEmailResult } from '@/lib/crmEmail';
 import { Chip } from '@/components/ui';
 import { type ActivityEvent, type ActivityKind, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { useRole } from '@/lib/role';
-import { supabase } from '@/lib/supabase';
 import { useMyBrochureLink } from '@/lib/brochure';
 
 /**
@@ -152,24 +151,25 @@ export function WorkspaceCenter({
   // (inbound and outbound both prefer a customer with that number), so its
   // conversation is that customer's thread — the rep can read it
   // (msg_sales_select); the record itself stays hidden from them until paid.
+  // Converted leads too (2026-12-13): `leads.converted_customer_id` first,
+  // then the booked job's customer. The customer thread (lib/comms
+  // fetchThread) also pulls in this lead's own earlier rows, so the whole
+  // history shows even before the backfill migration has run.
+  const bookedLeadId = record.kind === 'lead' ? record.id : null;
   const bookedJobId = record.kind === 'lead' ? (record.lead?.converted_job_id ?? null) : null;
+  const bookedStatus = record.kind === 'lead' ? (record.lead?.status ?? null) : null;
   const [bookedCustomerId, setBookedCustomerId] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setBookedCustomerId(null);
-    if (!bookedJobId) return;
-    void supabase
-      .from('jobs')
-      .select('customer_id')
-      .eq('id', bookedJobId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled) setBookedCustomerId((data as { customer_id?: string | null } | null)?.customer_id ?? null);
-      });
+    if (!bookedLeadId || (!bookedJobId && bookedStatus !== 'won')) return;
+    void customerIdForLead({ id: bookedLeadId, converted_job_id: bookedJobId }).then((id) => {
+      if (!cancelled) setBookedCustomerId(id);
+    });
     return () => {
       cancelled = true;
     };
-  }, [bookedJobId]);
+  }, [bookedLeadId, bookedJobId, bookedStatus]);
   const [emailThreadId, setEmailThreadId] = useState<string | null>(null);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
 
@@ -475,7 +475,7 @@ export function WorkspaceCenter({
           name={record.name}
           smsReady={smsReady && Boolean(phone)}
           optedOut={record.optedOut}
-          optedOutAt={record.customer?.sms_opt_out_at ?? null}
+          optedOutAt={record.optedOutAt ?? record.customer?.sms_opt_out_at ?? null}
           jobId={record.currentJob?.id ?? null}
           templates={templates}
           templateVars={templateVars}

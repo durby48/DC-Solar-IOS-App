@@ -405,8 +405,8 @@ export function Conversation({
     <View style={styles.optOutBanner}>
       <Ionicons name="hand-left" size={16} color={colors.coralDeep} />
       <Text style={styles.optOutText}>
-        They replied STOP{optedOutAt ? ` on ${formatShortDate(optedOutAt.slice(0, 10))}` : ''}. You
-        can still call.
+        Opted out (replied STOP{optedOutAt ? ` on ${formatShortDate(optedOutAt.slice(0, 10))}` : ''}).
+        Texting is off until they text START. You can still call.
       </Text>
     </View>
   ) : callFirst ? (
