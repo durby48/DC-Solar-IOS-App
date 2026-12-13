@@ -95,6 +95,7 @@ Add Widget → Done.
 | `list_recent_messages` | Latest texts/calls with a customer or lead (read only) |
 | `add_note` | Adds a note to a customer / job / lead, ending with "— via Claude" |
 | `create_task` | Creates a to-do (optional due date, link, assignee). An assignee gets the normal app notification |
+| `get_board_context`, `post_board_briefing`, `save_board_memory`, `list_board_memory`, `quality_check`, `billing_check` | The Boardroom (2026-12-13): the weekday homework reads context and posts each agent's briefing; see `docs/BOARDROOM.md` |
 
 It **cannot** send texts or emails, call anyone, change jobs or stages, or touch money,
 invoices or QuickBooks. Every tool call is logged in `mcp_audit`.

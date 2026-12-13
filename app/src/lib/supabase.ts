@@ -28,7 +28,8 @@ const WRITE_RPC =
 
 // Saves the app makes on its own (opening a thread marks it read; the phone
 // registers for notifications) — still undone, but no "could they?" line.
-const QUIET_WRITES = /^(rpc\/mark_messages_read|push_tokens)(\?|$)/;
+// 2026-12-13: the unified read stamps (lib/unread.ts) fire on their own too.
+const QUIET_WRITES = /^(rpc\/(mark_messages_read|mark_thread_read|mark_call_alerts_read|set_alerts_read)|push_tokens)(\?|$)/;
 
 function lookOnly(message: string, status: number): Response {
   return new Response(JSON.stringify({ ok: false, code: 'look_only', error: message, message }), {

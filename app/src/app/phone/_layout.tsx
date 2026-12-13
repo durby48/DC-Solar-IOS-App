@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs, router, useNavigation, useSegments } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +9,7 @@ import { tabBarHeight } from '@/constants/layout';
 import { colors, fonts, hubColors, spacing } from '@/constants/theme';
 import { explainAdminOnly } from '@/lib/adminGate';
 import { useRoleGate } from '@/lib/role';
-import { fetchUnreadCount, useCommsRealtime } from '@/lib/comms';
+import { useUnreadTotal } from '@/lib/unread';
 
 /**
  * `/phone` — the phone app: Messages · Recents · Keypad · Contacts.
@@ -113,7 +113,8 @@ export default function PhoneLayout() {
     }
   }, [blocked, navigation]);
   const gate = { phase: roleGate.phase, isAdmin, blocked };
-  const [unread, setUnread] = useState(0);
+  // THE unread number (2026-12-13, lib/unread.ts) — same as every badge.
+  const unread = useUnreadTotal();
 
   // The root Stack header for THIS route (`useNavigation` in a layout file is
   // the parent's navigation object). Re-asserted here so the header with
@@ -130,19 +131,6 @@ export default function PhoneLayout() {
       // Not mounted inside a stack (never, in practice).
     }
   }, [navigation, currentTab]);
-
-  const refreshUnread = useCallback(() => {
-    void fetchUnreadCount().then(setUnread);
-  }, []);
-
-  useEffect(() => {
-    if (gate.phase !== 'ready' || !isAdmin) return;
-    refreshUnread();
-  }, [gate.phase, isAdmin, refreshUnread]);
-
-  // Keeps the Messages badge live while any tab is open. Harmless for a
-  // non-admin: RLS hands their socket nothing.
-  useCommsRealtime(refreshUnread);
 
   if (gate.phase === 'loading') {
     return (

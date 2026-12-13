@@ -123,7 +123,8 @@ interface PushMessage {
   body: string;
   sound: 'default';
   priority: 'high';
-  data?: Target;
+  // The target, plus the Alerts row id (2026-12-13) so a tap marks that alert read.
+  data?: Record<string, string>;
   badge?: number;
 }
 
@@ -971,11 +972,29 @@ function quoteList(emails: string[]): string {
   return emails.map((e) => `"${e.replaceAll('"', '').replaceAll(',', '')}"`).join(',');
 }
 
-/** Unread Alerts for one person (the app icon badge). */
+/**
+ * The app icon badge for one person: unread alerts + unread texts not already
+ * counted by an alert — the same figure the app shows (2026-12-13,
+ * `unread_badge_for()`). Falls back to unread alerts alone if the function is
+ * not there yet.
+ */
 async function unreadCount(email: string): Promise<number | undefined> {
   const url = Deno.env.get('SUPABASE_URL');
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) return undefined;
+  try {
+    const rpc = await fetch(`${url}/rest/v1/rpc/unread_badge_for`, {
+      method: 'POST',
+      headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ p_email: email }),
+    });
+    if (rpc.ok) {
+      const n = Number(await rpc.json());
+      if (Number.isFinite(n)) return n;
+    }
+  } catch {
+    // fall through to the alerts-only count
+  }
   try {
     const res = await fetch(
       `${url}/rest/v1/notifications?recipient_email=eq.${encodeURIComponent(email)}&read_at=is.null&select=id`,
@@ -989,8 +1008,12 @@ async function unreadCount(email: string): Promise<number | undefined> {
   }
 }
 
-/** Keep the Alerts rows; return the recipients whose row is NEW (push only to them). */
-async function recordAlerts(message: OutboundMessage, emails: string[]): Promise<string[] | null> {
+/**
+ * Keep the Alerts rows; return the recipients whose row is NEW (push only to
+ * them), each with its row id — the push carries it so a tap marks exactly
+ * that alert read (2026-12-13).
+ */
+async function recordAlerts(message: OutboundMessage, emails: string[]): Promise<Map<string, string> | null> {
   const url = Deno.env.get('SUPABASE_URL');
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) return null;
@@ -1004,7 +1027,7 @@ async function recordAlerts(message: OutboundMessage, emails: string[]): Promise
     dedupe_key: message.dedupe ?? null,
   }));
   try {
-    const res = await fetch(`${url}/rest/v1/notifications?on_conflict=recipient_email,dedupe_key&select=recipient_email`, {
+    const res = await fetch(`${url}/rest/v1/notifications?on_conflict=recipient_email,dedupe_key&select=id,recipient_email`, {
       method: 'POST',
       headers: {
         apikey: key,
@@ -1018,8 +1041,8 @@ async function recordAlerts(message: OutboundMessage, emails: string[]): Promise
       console.error('notify: alerts insert failed', res.status, (await res.text()).slice(0, 300));
       return null;
     }
-    const inserted = (await res.json()) as { recipient_email: string }[];
-    return inserted.map((r) => r.recipient_email);
+    const inserted = (await res.json()) as { id: string; recipient_email: string }[];
+    return new Map(inserted.map((r) => [r.recipient_email, r.id]));
   } catch (e) {
     console.error('notify: alerts insert threw', e instanceof Error ? e.message : String(e));
     return null;
@@ -1061,7 +1084,8 @@ async function deliver(message: OutboundMessage): Promise<Record<string, unknown
 
   // The Alerts list. With a dedupe key, only NEW rows are pushed.
   const fresh = await recordAlerts(message, emails);
-  const pushTo = fresh ?? (message.dedupe ? [] : emails);
+  const alertIds = fresh ?? new Map<string, string>();
+  const pushTo = fresh ? [...fresh.keys()] : message.dedupe ? [] : [...emails];
   if (fresh === null && message.dedupe) {
     // Could not record — rather than risk a repeat on every retry, still push once.
     pushTo.push(...emails);
@@ -1078,13 +1102,17 @@ async function deliver(message: OutboundMessage): Promise<Record<string, unknown
 
   const messages: PushMessage[] = tokens.map((row) => {
     const badge = badges.get(String(row.email).toLowerCase());
+    const notificationId = alertIds.get(String(row.email).toLowerCase());
     return {
       to: String(row.token),
       title: message.title,
       body: message.body,
       sound: 'default',
       priority: 'high',
-      ...(message.target ? { data: message.target } : {}),
+      // `notificationId`: the app marks this alert read when the push is tapped.
+      ...(message.target || notificationId
+        ? { data: { ...(message.target ?? {}), ...(notificationId ? { notificationId } : {}) } }
+        : {}),
       ...(typeof badge === 'number' ? { badge } : {}),
     };
   });

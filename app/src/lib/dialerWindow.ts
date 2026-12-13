@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { supabase } from '@/lib/supabase';
+import { markCallAlertsRead } from '@/lib/unread';
 
 /**
  * The keypad WINDOW (2026-10-09, Carson): the bottom-right button opens a
@@ -125,9 +126,13 @@ export async function refreshMissedCalls(): Promise<void> {
   }
 }
 
-/** The person is looking at Recents: clear the badge. */
+/**
+ * The person is looking at Recents: clear the badge, and (2026-12-13) their
+ * missed-call alerts — the bell and the app icon follow.
+ */
 export async function markCallsSeen(): Promise<void> {
   if (state.missed !== 0) set({ missed: 0 });
+  void markCallAlertsRead();
   try {
     const email = await myEmail();
     if (!email) return;

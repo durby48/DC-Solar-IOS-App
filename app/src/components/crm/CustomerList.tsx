@@ -26,13 +26,13 @@ import {
   fetchCustomerAvatarUrls,
   fetchCustomerHouseArtUrls,
   fetchCustomerSummaries,
-  fetchUnreadByCustomer,
   type CustomerSummary,
 } from '@/lib/crm';
 import { useRole } from '@/lib/role';
 import { fetchOpenLeads, type Lead } from '@/lib/sales';
 import { supabase } from '@/lib/supabase';
 import { type Customer } from '@/lib/types';
+import { useUnreadByCustomer } from '@/lib/unread';
 
 /**
  * The CRM customer list.
@@ -169,7 +169,8 @@ export function CustomerList({
   const [avatarUrls, setAvatarUrls] = useState<Map<string, string>>(new Map());
   const [houseArt, setHouseArt] = useState<Map<string, string>>(new Map());
   const [enrolled, setEnrolled] = useState<Set<string>>(new Set());
-  const [unread, setUnread] = useState<Map<string, number>>(new Map());
+  // My unread texts per customer (2026-12-13: per person, SMS only, live).
+  const unread = useUnreadByCustomer();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -191,8 +192,8 @@ export function CustomerList({
   /**
    * One load.
    *
-   * Wave 1 is a single `Promise.all` — customers, portal enrolment, unread
-   * counts and open leads all at once. Wave 2 needs the ids wave 1 returned,
+   * Wave 1 is a single `Promise.all` — customers, portal enrolment and open
+   * leads all at once (unread dots are live from lib/unread.ts). Wave 2 needs the ids wave 1 returned,
    * so it cannot be folded in: the money summaries come from one rpc for the
    * whole page and the avatars from ONE batched `createSignedUrls`, never one
    * request per row.
@@ -202,15 +203,13 @@ export function CustomerList({
    * duplicate-name error) never costs a round trip.
    */
   const load = useCallback(async () => {
-    const [customersRes, enrolledIds, unreadCounts, leadRows] = await Promise.all([
+    const [customersRes, enrolledIds, leadRows] = await Promise.all([
       fetchCrmCustomers({ includeArchived: true }),
       fetchEnrolledCustomerIds(),
-      fetchUnreadByCustomer(),
       fetchOpenLeads(),
     ]);
 
     setEnrolled(enrolledIds);
-    setUnread(unreadCounts);
     setLeads(leadRows);
 
     if (customersRes.status !== 'ok') {
