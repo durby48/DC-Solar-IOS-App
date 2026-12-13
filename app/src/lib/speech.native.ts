@@ -104,7 +104,7 @@ export async function bestDefaultVoice(): Promise<VoiceOption | null> {
 
 export function speak(
   text: string,
-  opts: { voice?: string | null; rate?: number; onDone?: () => void; onStart?: () => void },
+  opts: { voice?: string | null; rate?: number; pitch?: number; onDone?: () => void; onStart?: () => void },
 ): boolean {
   const s = speech();
   if (!s || !text.trim()) return false;
@@ -113,6 +113,7 @@ export function speak(
       language: 'en-US',
       voice: opts.voice ?? undefined,
       rate: opts.rate ?? 1,
+      pitch: opts.pitch ?? 1,
       // Its own system session: never touch the app's (Twilio's) audio session.
       useApplicationAudioSession: false,
       onStart: () => opts.onStart?.(),
@@ -214,7 +215,7 @@ export async function startListening(handlers: ListenHandlers): Promise<boolean>
       requiresOnDeviceRecognition: onDevice,
       addsPunctuation: true,
       iosTaskHint: 'dictation',
-      contextualStrings: ['DC Solar', 'Jarvis', 'Evergy', 'Enphase', 'Fronius', 'R&R', 'SunSmart', 'Cromwell', "Lee's Summit", 'QuickBooks'],
+      contextualStrings: ['DC Solar', 'Boardroom', 'Jarvis', 'Evergy', 'Enphase', 'Fronius', 'R&R', 'SunSmart', 'Cromwell', "Lee's Summit", 'QuickBooks'],
     });
     return true;
   } catch (e) {

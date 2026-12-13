@@ -2,9 +2,14 @@
  * Speech in and out for the assistant — the WEB side (build 43, 2026-12-07).
  * `speech.native.ts` is the phone side; both export the same shape.
  *
- * Output uses the browser's own `speechSynthesis`. Input on the web is the
- * text box (no microphone recognition here), so the listen functions report
- * "unavailable".
+ * Output uses the browser's own `speechSynthesis`.
+ *
+ * Input (2026-12-13, for the Boardroom on app.dcsolarkc.com): the browser's
+ * Web Speech recognizer (`SpeechRecognition` / `webkitSpeechRecognition` —
+ * Chrome, Edge and Safari have it; Firefox does not). Where it is missing the
+ * listen functions report "unavailable" and screens fall back to typing.
+ * Chrome sends the audio to Google for recognition; the browser asks for the
+ * microphone the first time.
  */
 
 export interface VoiceOption {
@@ -30,8 +35,30 @@ export function speechOutputSupported(): boolean {
   return synth() !== null;
 }
 
+// Minimal typing for the Web Speech recognizer (not in every TS DOM lib).
+interface WebRecognitionResult { isFinal: boolean; 0: { transcript: string } }
+interface WebRecognitionEvent { resultIndex: number; results: { length: number; [i: number]: WebRecognitionResult } }
+interface WebRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: WebRecognitionEvent) => void) | null;
+  onerror: ((e: { error: string; message?: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type WebRecognitionCtor = new () => WebRecognition;
+
+function recognitionCtor(): WebRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { SpeechRecognition?: WebRecognitionCtor; webkitSpeechRecognition?: WebRecognitionCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
 export function speechInputSupported(): boolean {
-  return false;
+  return recognitionCtor() !== null;
 }
 
 function browserVoices(): SpeechSynthesisVoice[] {
@@ -73,7 +100,7 @@ export async function bestDefaultVoice(): Promise<VoiceOption | null> {
 
 export function speak(
   text: string,
-  opts: { voice?: string | null; rate?: number; onDone?: () => void; onStart?: () => void },
+  opts: { voice?: string | null; rate?: number; pitch?: number; onDone?: () => void; onStart?: () => void },
 ): boolean {
   const s = synth();
   if (!s || !text.trim() || typeof SpeechSynthesisUtterance === 'undefined') return false;
@@ -82,6 +109,7 @@ export function speak(
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US';
     u.rate = opts.rate ?? 1;
+    u.pitch = opts.pitch ?? 1;
     const voice = opts.voice ? browserVoices().find((v) => v.voiceURI === opts.voice) : undefined;
     if (voice) u.voice = voice;
     u.onstart = () => opts.onStart?.();
@@ -104,14 +132,75 @@ export function stopSpeaking(): void {
 }
 
 export async function requestListenPermission(): Promise<boolean> {
-  return false;
+  // The browser asks for the microphone itself when recognition starts.
+  return speechInputSupported();
 }
+
+let active: WebRecognition | null = null;
 
 export async function startListening(handlers: ListenHandlers): Promise<boolean> {
-  handlers.onError('Voice input works in the iPhone app. Type here instead.');
-  return false;
+  const Ctor = recognitionCtor();
+  if (!Ctor) {
+    handlers.onError('Voice input needs Chrome, Edge or Safari. Type here instead.');
+    return false;
+  }
+  try {
+    active?.abort();
+  } catch {
+    // none running
+  }
+  const rec = new Ctor();
+  active = rec;
+  rec.lang = 'en-US';
+  rec.continuous = true;
+  rec.interimResults = true;
+  let finalText = '';
+  rec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += `${r[0].transcript} `;
+      else interim += r[0].transcript;
+    }
+    const text = `${finalText}${interim}`.replace(/\s+/g, ' ').trim();
+    handlers.onTranscript(text, interim === '');
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    handlers.onError(
+      e.error === 'not-allowed' || e.error === 'service-not-allowed'
+        ? 'The browser blocked the microphone. Allow it for this site, or type instead.'
+        : e.message || `Voice input stopped (${e.error}).`,
+    );
+  };
+  rec.onend = () => {
+    if (active === rec) active = null;
+    handlers.onEnd();
+  };
+  try {
+    rec.start();
+    return true;
+  } catch (e) {
+    active = null;
+    handlers.onError(e instanceof Error ? e.message : 'Could not start listening.');
+    return false;
+  }
 }
 
-export function stopListening(): void {}
+/** Stop and let the recognizer deliver its final result (then `onEnd`). */
+export function stopListening(): void {
+  try {
+    active?.stop();
+  } catch {
+    // not running
+  }
+}
 
-export function abortListening(): void {}
+/** Stop at once, discarding what was heard. */
+export function abortListening(): void {
+  try {
+    active?.abort();
+  } catch {
+    // not running
+  }
+}
