@@ -138,7 +138,7 @@ create index if not exists board_meeting_log_date_idx on public.board_meeting_lo
 create table if not exists public.board_settings (
   company                  text primary key default 'dc-solar',
   -- Hard monthly cap (USD, estimated from tokens) on live follow-up questions.
-  monthly_question_cap_usd numeric not null default 25 check (monthly_question_cap_usd >= 0),
+  monthly_question_cap_usd numeric not null default 50 check (monthly_question_cap_usd >= 0),
   updated_by               text,
   updated_at               timestamptz not null default now()
 );

@@ -679,7 +679,7 @@ function SettingsPanel({ agents, voices }: { agents: BoardAgent[]; voices: Recor
       {status ? (
         <AppText variant="caption">
           {status.configured ? `On (${status.model ?? 'Claude'}).` : 'Off — the ANTHROPIC_API_KEY secret is not set yet.'}
-          {status.spentThisMonth != null ? ` About $${status.spentThisMonth.toFixed(2)} used this month of the $${(status.monthlyCap ?? 25).toFixed(0)} cap.` : ''}
+          {status.spentThisMonth != null ? ` About $${status.spentThisMonth.toFixed(2)} used this month of the $${(status.monthlyCap ?? 50).toFixed(0)} cap.` : ''}
         </AppText>
       ) : null}
       <View style={styles.row}>

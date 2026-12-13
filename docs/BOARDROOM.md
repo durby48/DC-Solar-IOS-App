@@ -41,7 +41,7 @@ Voices: a seat's `voice_name` wins if the device has a voice by that name. Other
 | `board_briefings` | One per (agent, `meeting_date`): `headline`, `spoken_script`, `cards` jsonb, `source`. | MCP `post_board_briefing` (service role) |
 | `board_memory` | `agent_key` (a seat or `board`), `body`, `kind` (preference / instruction / watch), `source` (meeting / manual / claude), `active`, `created_by`. A trigger rejects unknown agent keys. | App, MCP `save_board_memory` |
 | `board_meeting_log` | `meeting_date`, `agent_key`, `reply_transcript`, `outcome` (memory / task / question), `memory_id`, `task_title`, `question`, `answer`. | App (memory/task), `assistant` fn (question) |
-| `board_settings` | `monthly_question_cap_usd` (default **$25**). | App (Boardroom settings) |
+| `board_settings` | `monthly_question_cap_usd` (default **$50**). | App (Boardroom settings) |
 | `assistant_usage` | One row per Anthropic call: `mode` (boardroom / chat), `model`, `input_tokens`, `output_tokens`, `cost_usd` (estimated). | `assistant` fn only (service role) |
 
 RLS: every table is `is_company_admin(company)` (owner / operator / elevated developer). `assistant_usage` is read-only to them, and anon has no grants.
@@ -94,7 +94,7 @@ Paste this as the scheduled task's prompt. Run it weekdays at about **5:45 AM Am
 1. **Apply the migration.** Use the Management API `database/query` with `supabase/migrations/2026-12-13_boardroom.sql` (from Devon's PC: `scripts\db\query.ps1 -TokenFile … -File …`). Then **prove RLS by impersonation**, using the probe at the bottom of the migration. An owner should see 6 agents. A crew login should see 0, read no usage, and be refused a memory insert.
 2. **Deploy `mcp`** (with `qbo-books/index.ts`, `verify_jwt: false`) as described in `docs/CLAUDE_CONNECTOR.md` → Deploy. Then run the smoke test: a `POST` with no token returns 401.
 3. **Deploy `assistant`** (with `qbo-books/index.ts`, `verify_jwt` **on**). `POST …/functions/deploy?slug=assistant`, metadata `{"entrypoint_path":"assistant/index.ts","name":"assistant","verify_jwt":true}`.
-4. **Set `ANTHROPIC_API_KEY`**, an API key from platform.claude.com (Settings → API keys), as an edge-function secret. Optional settings: `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`) and `ANTHROPIC_EFFORT` (default `low`). Until the key is set, follow-up questions answer "Live questions are not switched on yet" and are still logged. Set a spend limit in the Anthropic console too, as a second guard on top of the app's $25/month cap.
+4. **Set `ANTHROPIC_API_KEY`**, an API key from platform.claude.com (Settings → API keys), as an edge-function secret. Optional settings: `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`) and `ANTHROPIC_EFFORT` (default `low`). Until the key is set, follow-up questions answer "Live questions are not switched on yet" and are still logged. Set a spend limit in the Anthropic console too, as a second guard on top of the app's $50/month cap.
 5. **Ship the app.** Run `npx tsc --noEmit` and `npx expo export --platform web`, then `git push` (web) and `eas update --channel production` (phones, runtime 7; no native change). The iPhone voices and recognition use expo-speech and expo-speech-recognition, which have been in the binary since build 43.
 6. **Create the scheduled homework session.** It runs weekdays at about 5:45 AM Central with the DC Solar connector, and its prompt is the instructions above.
 

@@ -21,7 +21,7 @@
  * follow-up to one agent's briefing, with that briefing + the board's memory
  * as context and READ tools only. Every Anthropic call is metered into
  * assistant_usage (estimated USD), and both modes refuse once this month's
- * spend reaches board_settings.monthly_question_cap_usd (default $25). With
+ * spend reaches board_settings.monthly_question_cap_usd (default $50). With
  * no ANTHROPIC_API_KEY the board mode answers a speakable "not switched on".
  *
  * verify_jwt ON; owner / operator (or a developer) only.
@@ -665,7 +665,7 @@ const PRICES: Record<string, [number, number]> = {
   'claude-haiku-4-5': [1, 5],
 };
 const FALLBACK_PRICE: [number, number] = [5, 25];
-const DEFAULT_CAP_USD = 25;
+const DEFAULT_CAP_USD = 50;
 
 /** Estimated cost: cache writes at 1.25× input, cache reads at 0.1× input. */
 function estimateCost(model: string, u: { input: number; output: number; cacheWrite: number; cacheRead: number }): number {

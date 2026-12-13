@@ -52,6 +52,39 @@ comment on column public.leads.converted_customer_id is
   'which also moves the lead''s messages / note entries / tasks onto it.';
 
 -- ---------------------------------------------------------------------------
+-- tasks_guard_update (2026-09-11_task_ownership.sql) refuses any customer_id
+-- change unless the JWT is an admin's. That blocked the backfill below (no JWT)
+-- and would have failed a rep's service-visit booking on a lead with a task.
+-- Same body, plus one narrow exception: attach/detach_lead_history set
+-- app.task_customer_bypass around their own tasks update, and only the
+-- customer_id check honours it. (Found applying this migration, 2026-12-13.)
+-- ---------------------------------------------------------------------------
+create or replace function public.tasks_guard_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.updated_by := public.jwt_email();
+  if not public.is_company_admin(new.company) then
+    if new.created_by  is distinct from old.created_by
+       or new.company  is distinct from old.company
+       or (new.customer_id is distinct from old.customer_id
+           and coalesce(current_setting('app.task_customer_bypass', true), '') <> 'on')
+       or new.lead_id  is distinct from old.lead_id
+       or new.job_id   is distinct from old.job_id then
+      raise exception 'only an admin may change who a task belongs to'
+        using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.tasks_guard_update() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- attach / detach
 -- ---------------------------------------------------------------------------
 create or replace function public.attach_lead_history(p_lead_id uuid, p_customer_id uuid)
@@ -84,11 +117,13 @@ begin
      and company = v_company
      and customer_id is null;
 
+  perform set_config('app.task_customer_bypass', 'on', true);
   update public.tasks
      set customer_id = p_customer_id
    where lead_id = p_lead_id
      and company = v_company
      and customer_id is null;
+  perform set_config('app.task_customer_bypass', 'off', true);
 end;
 $$;
 
@@ -104,7 +139,9 @@ begin
   end if;
   update public.messages      set customer_id = null where lead_id = p_lead_id and customer_id = p_customer_id;
   update public.customer_notes set customer_id = null where lead_id = p_lead_id and customer_id = p_customer_id;
+  perform set_config('app.task_customer_bypass', 'on', true);
   update public.tasks         set customer_id = null where lead_id = p_lead_id and customer_id = p_customer_id;
+  perform set_config('app.task_customer_bypass', 'off', true);
 end;
 $$;
 
