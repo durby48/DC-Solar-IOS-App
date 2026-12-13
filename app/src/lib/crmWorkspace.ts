@@ -80,6 +80,8 @@ export interface WorkspaceRecord {
   lastActivityAt: string | null;
   unread: number;
   optedOut: boolean;
+  /** When they replied STOP, if known (customer or lead row). */
+  optedOutAt?: string | null;
   customer: Customer | null;
   lead: Lead | null;
   summary: CustomerSummary | null;
@@ -230,6 +232,7 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
       lastActivityAt: thread?.lastAt ?? summary?.lastActivityAt ?? null,
       unread: thread?.unread ?? 0,
       optedOut: c.sms_opt_out_at != null,
+      optedOutAt: c.sms_opt_out_at ?? null,
       customer: c,
       lead: null,
       summary,
@@ -237,6 +240,15 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
       duplicateOfName: c.possible_duplicate_of ? (nameById.get(c.possible_duplicate_of) ?? 'another customer') : null,
       referral,
     });
+  }
+
+  // Consent belongs to the handset (twilio-send-sms refuses a lead whose
+  // number is on ANY opted-out customer), so a lead reads opted out when it
+  // replied STOP itself or a customer with its number did (2026-12-13, B2).
+  const optedOutPhones = new Map<string, string>();
+  for (const c of customers) {
+    const e164 = c.phone_e164 ?? toE164(c.phone);
+    if (e164 && c.sms_opt_out_at) optedOutPhones.set(e164, c.sms_opt_out_at);
   }
 
   for (const l of leads) {
@@ -256,7 +268,8 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
       jobCount: 0,
       lastActivityAt: thread?.lastAt ?? l.created_at,
       unread: thread?.unread ?? 0,
-      optedOut: false,
+      optedOut: l.sms_opt_out_at != null || (e164 != null && optedOutPhones.has(e164)),
+      optedOutAt: l.sms_opt_out_at ?? (e164 ? (optedOutPhones.get(e164) ?? null) : null),
       customer: null,
       lead: l,
       summary: null,

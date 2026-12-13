@@ -158,6 +158,50 @@ export async function fetchCustomerById(id: string): Promise<Customer | null> {
 }
 
 /**
+ * `leads.converted_customer_id` (2026-12-13). Null when unset, or on a
+ * database without that column yet (the error is swallowed on purpose).
+ */
+async function linkedCustomerIdForLead(leadId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase
+      .from('leads')
+      .select('converted_customer_id')
+      .eq('company', COMPANY)
+      .eq('id', leadId)
+      .maybeSingle();
+    if (error) return null;
+    return (data as { converted_customer_id?: string | null } | null)?.converted_customer_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The customer id a lead was converted / booked into, cheaply: the explicit
+ * link first, then its job's customer. No phone/email guessing — the CRM
+ * workspace uses this to open the customer's thread for a converted lead.
+ */
+export async function customerIdForLead(lead: {
+  id: string;
+  converted_job_id: string | null;
+}): Promise<string | null> {
+  const linked = await linkedCustomerIdForLead(lead.id);
+  if (linked) return linked;
+  if (!lead.converted_job_id) return null;
+  try {
+    const { data } = await supabase
+      .from('jobs')
+      .select('customer_id')
+      .eq('company', COMPANY)
+      .eq('id', lead.converted_job_id)
+      .maybeSingle();
+    return (data as { customer_id?: string | null } | null)?.customer_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The customer a converted lead became (2026-09-12, lead → job cross-link).
  *
  * `leads` carries `converted_job_id` but no customer pointer, so the link is
@@ -167,11 +211,19 @@ export async function fetchCustomerById(id: string): Promise<Customer | null> {
  * guess. Member-readable on both tables, so this works for the whole crew.
  */
 export async function findCustomerForLead(lead: {
+  id?: string;
   converted_job_id: string | null;
   phone: string | null;
   email: string | null;
 }): Promise<Customer | null> {
   try {
+    if (lead.id) {
+      const linked = await linkedCustomerIdForLead(lead.id);
+      if (linked) {
+        const byLink = await fetchCustomerById(linked);
+        if (byLink) return byLink;
+      }
+    }
     if (lead.converted_job_id) {
       const { data: job } = await supabase
         .from('jobs')
@@ -1015,11 +1067,23 @@ export async function convertLeadToCustomer(
       }
     }
 
-    const { error: updateError } = await supabase
+    // `converted_customer_id` (2026-12-13) fires the server trigger that moves
+    // the lead's texts, calls, note entries and tasks onto the new customer,
+    // so its thread starts with the whole history. A database without that
+    // migration rejects the unknown column: retry without it rather than
+    // leave the lead open.
+    let { error: updateError } = await supabase
       .from('leads')
-      .update({ status: 'won', converted_job_id: jobId })
+      .update({ status: 'won', converted_job_id: jobId, converted_customer_id: customerId })
       .eq('company', COMPANY)
       .eq('id', leadId);
+    if (updateError && /converted_customer_id/.test(updateError.message ?? '')) {
+      ({ error: updateError } = await supabase
+        .from('leads')
+        .update({ status: 'won', converted_job_id: jobId })
+        .eq('company', COMPANY)
+        .eq('id', leadId));
+    }
     if (updateError) {
       warning =
         (warning ? warning + ' ' : '') +

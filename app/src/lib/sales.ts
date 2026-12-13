@@ -59,6 +59,14 @@ export interface Lead {
   /** Affirmative SMS opt-in evidence carried from the source (Phase 9). Null = none recorded. */
   sms_opt_in_at?: string | null;
   sms_opt_in_source?: string | null;
+  /** They replied STOP (twilio-inbound stamps every lead/customer on the number). Null = may text. */
+  sms_opt_out_at?: string | null;
+  /**
+   * The customer this lead became (2026-12-13 migration; trigger-derived from
+   * `converted_job_id` too). NOT in the list selects, so older databases
+   * without the column still load — read it with `customerIdForLead`.
+   */
+  converted_customer_id?: string | null;
   /** Imported without text consent: texting refused until a connected call or an inbound text (2026-10-07). */
   call_first?: boolean;
   /** The import batch (its source tag) this lead came from. */
@@ -168,7 +176,7 @@ export async function fetchSalesData(): Promise<SalesData | null> {
       supabase
         .from('leads')
         .select(
-          'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website',
+          'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website',
         )
         .eq('company', COMPANY)
         .is('removed_at', null)
@@ -318,7 +326,7 @@ export async function fetchOpenLeads(): Promise<Lead[]> {
     const { data, error } = await supabase
       .from('leads')
       .select(
-        'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website',
+        'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website',
       )
       .eq('company', COMPANY)
       .is('removed_at', null)
