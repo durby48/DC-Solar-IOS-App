@@ -28,7 +28,6 @@ import {
 import { colors, hubColors, radii, spacing } from '@/constants/theme';
 import { isVisibleFor } from '@/lib/adminGate';
 import { getSessionEmail } from '@/lib/clock';
-import { fetchUnreadCount } from '@/lib/comms';
 import { fetchJobs, fetchScheduleEntries } from '@/lib/data';
 import { todayISO } from '@/lib/dates';
 import { ASSISTANT_ENTRY, HUBS, IN_APP_ASSISTANT_ENABLED } from '@/lib/hub';
@@ -37,6 +36,7 @@ import { registerPushToken, scheduleJobReminders } from '@/lib/notifications';
 import { registerForIncomingCalls } from '@/lib/voice';
 import { useRoleGate } from '@/lib/role';
 import { signOutAndLeave } from '@/lib/signOut';
+import { useUnreadTotal } from '@/lib/unread';
 
 /**
  * Home — the hub the app opens to.
@@ -81,7 +81,8 @@ export default function HomeScreen() {
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [todayCount, setTodayCount] = useState<number | null>(null);
-  const [unread, setUnread] = useState(0);
+  // THE unread number (2026-12-13, lib/unread.ts) — same as the bell.
+  const unread = useUnreadTotal();
 
 
   useEffect(() => {
@@ -114,13 +115,6 @@ export default function HomeScreen() {
           entries.filter((e) => e.work_date === today).map((e) => e.job.id),
         );
         setTodayCount(ids.size);
-      });
-      /**
-       * `messages` is admin-only in RLS, so this comes back 0 for the crew
-       * and no badge appears. The gate is the database's, not this screen's.
-       */
-      void fetchUnreadCount().then((count) => {
-        if (!cancelled) setUnread(count);
       });
       return () => {
         cancelled = true;

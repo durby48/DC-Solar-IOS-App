@@ -51,6 +51,7 @@ import { reportDiagnostic } from '@/lib/diagnostics';
 import { parseNotificationTarget, type NotificationTarget } from '@/lib/notificationTargets';
 import { getRole, type RoleInfo } from '@/lib/role';
 import { supabase } from '@/lib/supabase';
+import { setAlertsRead } from '@/lib/unread';
 
 export interface Route {
   pathname: string;
@@ -190,6 +191,16 @@ export function navigateToTarget(target: NotificationTarget): void {
 interface Pending {
   id: string;
   target: NotificationTarget;
+  /** The Alerts row this push is (2026-12-13, notify sends it): marked read on tap. */
+  alertId: string | null;
+}
+
+const ALERT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `data.notificationId` when it is a uuid. */
+function alertIdOf(data: unknown): string | null {
+  const v = (data as { notificationId?: unknown } | null)?.notificationId;
+  return typeof v === 'string' && ALERT_ID_RE.test(v) ? v : null;
 }
 
 let pending: Pending | null = null;
@@ -232,15 +243,18 @@ function enqueue(response: Notifications.NotificationResponse | null | undefined
   }
   const data = response.notification.request.content.data;
   const target = parseNotificationTarget(data);
+  const alertId = alertIdOf(data);
   if (!target) {
     handled.add(id);
+    // Still a tapped alert: it is read.
+    if (alertId) void setAlertsRead([alertId], true);
     reportDiagnostic('notification_tap', false, {
       reason: 'no target',
       dataType: typeof (data as { type?: unknown } | null)?.type === 'string' ? String((data as { type?: unknown }).type) : null,
     });
     return;
   }
-  pending = { id, target };
+  pending = { id, target, alertId };
   reportDiagnostic('notification_tap', null, { stage: 'queued', targetType: target.type });
   notifyListeners();
 }
@@ -315,7 +329,12 @@ export function useNotificationRouting(): void {
     // down first, the next run simply starts a new timer.
     const timer = setTimeout(() => {
       const next = takePending();
-      if (next) void openNotificationTarget(next.target);
+      if (next) {
+        // The tapped alert is read (a text alert carries its text with it);
+        // the thread itself stamps read once it is on screen.
+        if (next.alertId) void setAlertsRead([next.alertId], true);
+        void openNotificationTarget(next.target);
+      }
     }, 250);
     return () => clearTimeout(timer);
   }, [segmentKey, landed, sessionReady, version]);

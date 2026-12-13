@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useIsFocused } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -37,6 +37,7 @@ import {
 import { formatShortDate } from '@/lib/dates';
 import { useHideKeypadButton } from '@/lib/dialerWindow';
 import { personName } from '@/lib/staffNames';
+import { useCanMarkRead } from '@/lib/unread';
 
 /**
  * One conversation, the way a phone shows one: bubbles newest at the bottom,
@@ -57,8 +58,11 @@ import { personName } from '@/lib/staffNames';
  * only hands the server storage PATHS to sign. The client never sees a
  * MediaUrl. Twilio's cap is ten per message.
  *
- * Opening the thread is what marks it read — the moment a human actually
- * saw it, and the moment the badge should stop nagging.
+ * SEEING the thread is what marks it read (2026-12-13) — for ME only, with
+ * my alerts about it — and only while this screen is focused, the app is in
+ * the foreground and (web) the browser tab is visible. A text that lands
+ * while the thread sits open in the background stays unread until the
+ * person comes back to it.
  */
 
 export interface ConversationTarget {
@@ -165,6 +169,10 @@ export function Conversation({
   const contactId = target.contactId ?? null;
   const leadId = target.leadId ?? null;
   const phone = target.phone ?? null;
+  const threadId = `${customerId}|${contactId}|${leadId}|${phone}`;
+  // Which thread `messages` belongs to — while a new target loads, the old
+  // thread's rows must not read-stamp the new one.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const rows = customerId
@@ -180,9 +188,26 @@ export function Conversation({
           : [];
     setMessages(rows);
     setLoading(false);
-    if (customerId) void markThreadRead(customerId);
-    else if (phone) void markThreadRead(null, phone);
+    setLoadedFor(`${customerId}|${contactId}|${leadId}|${phone}`);
   }, [customerId, contactId, leadId, phone]);
+
+  // Read-stamp what is ON SCREEN, when someone is actually looking. Runs
+  // once per newest message shown (and once on first view, for this
+  // thread's call / failed-text alerts), and again when the person returns
+  // to a thread that got new texts while they were away.
+  const canMarkRead = useCanMarkRead(focused);
+  const newest = messages.length > 0 ? messages[messages.length - 1] : null;
+  const seenKey = loading || loadedFor !== threadId ? null : `${threadId}|${newest?.id ?? 'none'}`;
+  const markedKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canMarkRead || !seenKey || markedKey.current === seenKey) return;
+    markedKey.current = seenKey;
+    void markThreadRead(customerId, phone, {
+      contactId,
+      leadId,
+      through: newest?.created_at ?? null,
+    });
+  }, [canMarkRead, seenKey, customerId, contactId, leadId, phone, newest?.created_at]);
 
   useFocusEffect(
     useCallback(() => {

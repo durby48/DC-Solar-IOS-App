@@ -1,6 +1,6 @@
 import { Tabs, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabIcon } from '@/components/ui';
@@ -12,9 +12,9 @@ import {
   hasBouncedToLogin,
   markBouncedToLogin,
 } from '@/lib/authGate';
-import { fetchUnreadCount, useCommsRealtime } from '@/lib/comms';
 import { useRoleGate } from '@/lib/role';
 import { supabase } from '@/lib/supabase';
+import { useUnreadTotal } from '@/lib/unread';
 
 /**
  * Staff-only gate.
@@ -163,41 +163,10 @@ export default function TabsLayout() {
   const role = useRoleGate();
   const salesOnly = role.role?.isSales === true;
   const insets = useSafeAreaInsets();
-  const [unread, setUnread] = useState(0);
-
-  /**
-   * Unread inbound texts, for the badge on the CRM tab. `messages` is
-   * admin-only in RLS, so the crew get 0 and no badge appears — the gate is
-   * the database's, not this file's. It runs only once the gate clears, so a
-   * signed-out visitor never fires the query at all.
-   */
-  // The CRM tab's unread texts: live (2026-11-08 — it was read once at launch
-  // and never changed). Refresh on any message change, coalesced, and when
-  // the app returns to the foreground.
-  const unreadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refreshUnread = useCallback(() => {
-    if (unreadTimer.current) clearTimeout(unreadTimer.current);
-    unreadTimer.current = setTimeout(() => {
-      unreadTimer.current = null;
-      void fetchUnreadCount().then(setUnread);
-    }, 800);
-  }, []);
-  useEffect(() => {
-    if (gate !== 'staff') return;
-    let cancelled = false;
-    void fetchUnreadCount().then((count) => {
-      if (!cancelled) setUnread(count);
-    });
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshUnread();
-    });
-    return () => {
-      cancelled = true;
-      sub.remove();
-      if (unreadTimer.current) clearTimeout(unreadTimer.current);
-    };
-  }, [gate, refreshUnread]);
-  useCommsRealtime(refreshUnread);
+  // THE unread number (2026-12-13, lib/unread.ts): the same figure as the
+  // bells and the app icon — alerts + texts no alert counts, per person,
+  // live everywhere. Crew get 0 from RLS.
+  const unread = useUnreadTotal();
 
   if (gate !== 'staff') {
     return (

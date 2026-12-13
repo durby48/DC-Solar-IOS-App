@@ -26,6 +26,7 @@ import {
   type RecentCall,
   type StaffProfile,
 } from '@/lib/comms';
+import { markCallsSeen } from '@/lib/dialerWindow';
 import { inAppCallingSupported } from '@/lib/voice';
 
 /**
@@ -113,6 +114,9 @@ export default function RecentsScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      // Looking at Recents = the missed calls are seen (2026-12-13): the
+      // keypad badge and the missed-call alerts clear together.
+      void markCallsSeen();
     }, [load]),
   );
 

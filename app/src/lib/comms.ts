@@ -51,6 +51,7 @@ import { readFunctionError } from '@/lib/artwork';
 import { COMPANY_PHONE } from '@/lib/company';
 import { compressForUpload } from '@/lib/images';
 import { supabase } from '@/lib/supabase';
+import { fetchUnreadByThread, markThreadSeen, refreshUnread } from '@/lib/unread';
 
 const COMPANY = 'dc-solar';
 
@@ -625,6 +626,9 @@ export async function fetchThreads(): Promise<CommsThread[]> {
     if (error || !data) return [];
 
     const messages = (data as unknown as Record<string, unknown>[]).map(toMessage);
+    // Unread = MY unread texts (2026-12-13: per person, SMS only — a call is
+    // never an unread text), keyed the same way as the drafts below.
+    const unreadByKey = await fetchUnreadByThread();
 
     interface Draft {
       key: string;
@@ -648,7 +652,6 @@ export async function fetchThreads(): Promise<CommsThread[]> {
       const existing = drafts.get(key);
       if (existing) {
         // The scan is newest-first, so the first row wins as `last`.
-        if (message.direction === 'in' && !message.read_at) existing.unread += 1;
         if (!existing.phone && phone) existing.phone = phone;
       } else {
         drafts.set(key, {
@@ -657,7 +660,7 @@ export async function fetchThreads(): Promise<CommsThread[]> {
           contactId: message.customer_id ? null : message.contact_id,
           phone,
           last: message,
-          unread: message.direction === 'in' && !message.read_at ? 1 : 0,
+          unread: unreadByKey.get(key) ?? 0,
         });
       }
     }
@@ -787,11 +790,14 @@ export async function fetchThread(
     } else {
       query = query.eq('customer_id', customerId);
     }
+    // The NEWEST THREAD_LIMIT rows, shown oldest first (2026-12-13: ascending
+    // + limit returned the OLDEST 300, so a long thread never showed — or
+    // read-stamped — its latest texts).
     const { data, error } = await query
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(THREAD_LIMIT);
     if (error || !data) return [];
-    return signMediaPaths((data as unknown as Record<string, unknown>[]).map(toMessage));
+    return signMediaPaths((data as unknown as Record<string, unknown>[]).map(toMessage).reverse());
   } catch {
     return [];
   }
@@ -843,53 +849,33 @@ export async function signMediaPaths(messages: CommsMessage[]): Promise<CommsMes
 }
 
 /**
- * Mark every unread inbound message in one thread as read, by me.
- *
- * Pass a customer id, or `null` plus the stranger's number for an unclaimed
- * thread. Silent about failures on purpose: this fires when a screen opens,
- * and a failed read-stamp must never interrupt reading the conversation.
- *
- * Through `mark_messages_read()` (2026-10-05, B3) rather than a direct UPDATE:
- * a sales rep may mark their own threads read but may not update `messages`
- * at all, so the function re-checks the same visibility rule for them; for
- * admins it does exactly what the UPDATE here used to.
+ * Mark one thread read, FOR ME (2026-12-13: per person, and its alerts too —
+ * lib/unread.ts markThreadSeen / `mark_thread_read()`). Pass a customer id,
+ * or `null` plus the stranger's number. Silent about failures on purpose.
+ * Call it only when the thread is actually on screen (useCanMarkRead).
  */
 export async function markThreadRead(
   customerId: string | null,
   phone?: string | null,
+  extra?: { contactId?: string | null; leadId?: string | null; through?: string | null },
 ): Promise<CommsResult> {
-  try {
-    const email = await currentEmail();
-    if (!email) return { ok: false, message: 'Sign in first.' };
-    if (!customerId && !phone) return { ok: false, message: 'Nothing to mark read.' };
-    const { error } = await supabase.rpc('mark_messages_read', {
-      p_customer_id: customerId,
-      p_phone: customerId ? null : phone,
-    });
-    if (error) return { ok: false, message: error.message || 'Could not mark the thread read.' };
-    return { ok: true };
-  } catch {
-    return { ok: false, message: 'Could not mark the thread read.' };
-  }
+  const ok = await markThreadSeen({
+    customerId,
+    phone: phone ?? null,
+    contactId: extra?.contactId ?? null,
+    leadId: extra?.leadId ?? null,
+    through: extra?.through ?? null,
+  });
+  return ok ? { ok: true } : { ok: false, message: 'Could not mark the thread read.' };
 }
 
 /**
- * How many inbound messages are unread across every thread — the badge number.
- * Zero on any problem, which is also what a viewer correctly sees.
+ * The badge number — since 2026-12-13 the ONE unread figure for the signed-in
+ * person (lib/unread.ts): unread alerts + unread texts (SMS only, per person)
+ * that no alert already counts. Prefer `useUnreadTotal()` in components.
  */
 export async function fetchUnreadCount(): Promise<number> {
-  try {
-    const { count, error } = await supabase
-      .from('messages')
-      .select('id', { count: 'exact', head: true })
-      .eq('company', COMPANY)
-      .eq('direction', 'in')
-      .is('read_at', null);
-    if (error || count == null) return 0;
-    return count;
-  } catch {
-    return 0;
-  }
+  return (await refreshUnread()).total;
 }
 
 // ---------------------------------------------------------------------------

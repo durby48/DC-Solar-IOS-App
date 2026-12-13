@@ -1,5 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,7 +6,7 @@ import { CrmWorkspace } from '@/components/crm/workspace/CrmWorkspace';
 import { AppText, FadeInUp, Screen, SectionHeader, Tile } from '@/components/ui';
 import { colors, hubColors, spacing } from '@/constants/theme';
 import { isVisibleFor } from '@/lib/adminGate';
-import { fetchUnreadCount } from '@/lib/comms';
+import { useUnreadTotal } from '@/lib/unread';
 import { hubFor, itemsIn } from '@/lib/hub';
 import { useRoleGate } from '@/lib/role';
 
@@ -71,23 +70,8 @@ function CrmHub() {
   const isAdmin = gate.phase === 'ready' && gate.role?.isAdmin === true;
   const columns = width >= WIDE_BREAKPOINT ? 3 : 2;
 
-  /**
-   * Unread inbound texts, for the Customers and Phone tiles. `messages` is
-   * admin-only in RLS, so the crew get 0 and no badge — the gate is the
-   * database's, not this screen's.
-   */
-  const [unread, setUnread] = useState(0);
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      void fetchUnreadCount().then((count) => {
-        if (!cancelled) setUnread(count);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, []),
-  );
+  // THE unread number (2026-12-13, lib/unread.ts) — same as the bells.
+  const unread = useUnreadTotal();
 
   const hub = hubFor('crm');
   const accent = hubColors.crm;

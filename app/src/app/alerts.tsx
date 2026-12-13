@@ -5,15 +5,24 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Vie
 
 import { AppText, EmptyState } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
-import { fetchAlerts, markAlertsRead, refreshUnreadAlerts, type AlertRow } from '@/lib/alerts';
+import { fetchAlerts, markAlertsRead, markAlertsUnread, refreshUnreadAlerts, type AlertRow } from '@/lib/alerts';
 import { openNotificationTarget } from '@/lib/notificationRouter';
 import type { NotificationTarget } from '@/lib/notificationTargets';
+import { useRole } from '@/lib/role';
+import { useUnread } from '@/lib/unread';
 
 /**
  * `/alerts` (2026-11-08) — every push this person was sent, newest first:
  * texts, missed calls, leads and prospects, tasks, appointments, the job
  * schedule, emails from customers, payments, storms. Tapping one marks it
  * read and opens the same screen the push opens. Kept 90 days.
+ *
+ * 2026-12-13: the bell counts THE unread number (lib/unread.ts) — these
+ * alerts plus unread texts that never pushed this person (a text to someone
+ * else's number). Those texts get one row at the top that opens Messages, so
+ * the number on the bell is always explained here. "Mark all read" clears
+ * both. The round button on a row (or a long press) marks it read / unread;
+ * a text alert carries its text with it.
  */
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -66,6 +75,8 @@ export default function AlertsScreen() {
   const [alerts, setAlerts] = useState<AlertRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { uncoveredTexts } = useUnread();
+  const role = useRole();
 
   const load = useCallback(async () => {
     const result = await fetchAlerts();
@@ -98,7 +109,22 @@ export default function AlertsScreen() {
     await markAlertsRead(null);
   };
 
-  const unread = alerts?.filter((a) => !a.readAt).length ?? 0;
+  /** Flip one row between read and unread. */
+  const toggleRead = (alert: AlertRow) => {
+    const nextRead = !alert.readAt;
+    setAlerts(
+      (list) =>
+        list?.map((a) => (a.id === alert.id ? { ...a, readAt: nextRead ? new Date().toISOString() : null } : a)) ?? null,
+    );
+    void (nextRead ? markAlertsRead([alert.id]) : markAlertsUnread([alert.id]));
+  };
+
+  /** Texts with no alert of mine → the inbox (admins) / the CRM (sales). */
+  const openTexts = () => {
+    router.push((role?.isAdmin ? '/phone/messages' : '/workspace') as never);
+  };
+
+  const unread = (alerts?.filter((a) => !a.readAt).length ?? 0) + uncoveredTexts;
 
   return (
     <View style={styles.screen}>
@@ -143,11 +169,34 @@ export default function AlertsScreen() {
             />
           }
           ListHeaderComponent={
-            error ? (
-              <AppText variant="caption" color={colors.danger} style={styles.error}>
-                {error}
-              </AppText>
-            ) : null
+            <>
+              {error ? (
+                <AppText variant="caption" color={colors.danger} style={styles.error}>
+                  {error}
+                </AppText>
+              ) : null}
+              {uncoveredTexts > 0 ? (
+                <Pressable
+                  onPress={openTexts}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.row, styles.rowUnread, pressed && { opacity: 0.7 }]}>
+                  <View style={styles.iconWrap}>
+                    <Ionicons name="chatbubbles-outline" size={20} color={colors.ocean} />
+                  </View>
+                  <View style={styles.text}>
+                    <AppText variant="bodyStrong" numberOfLines={1}>
+                      {uncoveredTexts === 1 ? '1 unread text' : `${uncoveredTexts} unread texts`}
+                    </AppText>
+                    <AppText variant="caption" numberOfLines={2} color={colors.textSecondary}>
+                      Texts you weren&apos;t notified about. Open Messages to read them.
+                    </AppText>
+                  </View>
+                  <View style={styles.meta}>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                  </View>
+                </Pressable>
+              ) : null}
+            </>
           }
           ListEmptyComponent={
             <EmptyState
@@ -159,6 +208,7 @@ export default function AlertsScreen() {
           renderItem={({ item }) => (
             <Pressable
               onPress={() => void open(item)}
+              onLongPress={() => toggleRead(item)}
               style={({ pressed }) => [styles.row, !item.readAt && styles.rowUnread, pressed && { opacity: 0.7 }]}>
               <View style={styles.iconWrap}>
                 <Ionicons name={iconFor(item.target)} size={20} color={item.readAt ? colors.textMuted : colors.ocean} />
@@ -177,7 +227,14 @@ export default function AlertsScreen() {
                 <AppText variant="caption" color={colors.textMuted}>
                   {ago(item.createdAt)}
                 </AppText>
-                {!item.readAt ? <View style={styles.dot} /> : null}
+                <Pressable
+                  onPress={() => toggleRead(item)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.readAt ? 'Mark unread' : 'Mark read'}
+                  style={styles.toggle}>
+                  {item.readAt ? <View style={styles.dotHollow} /> : <View style={styles.dot} />}
+                </Pressable>
               </View>
             </Pressable>
           )}
@@ -210,5 +267,7 @@ const styles = StyleSheet.create({
   iconWrap: { width: 28, alignItems: 'center', paddingTop: 2 },
   text: { flex: 1, gap: 2 },
   meta: { alignItems: 'flex-end', gap: 6, paddingTop: 2 },
-  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.ocean },
+  toggle: { padding: 2 },
+  dot: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.ocean },
+  dotHollow: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: colors.border },
 });

@@ -1,5 +1,5 @@
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useNavigation, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import BuildInfo from '@/components/BuildInfo';
@@ -15,7 +15,7 @@ import {
 import { colors, hubColors, radii, spacing } from '@/constants/theme';
 import { deleteOwnAccount } from '@/lib/account';
 import { isVisibleFor } from '@/lib/adminGate';
-import { fetchUnreadCount } from '@/lib/comms';
+import { useUnreadTotal } from '@/lib/unread';
 import { hubSections } from '@/lib/hub';
 import { clearRoleCache, useRoleGate } from '@/lib/role';
 import { resetToLogin, signOutAndLeave } from '@/lib/signOut';
@@ -47,24 +47,8 @@ export default function MenuScreen() {
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  /**
-   * Unread inbound texts. `messages` is admin-only in RLS, so this comes back
-   * as 0 for the crew and no badge appears — the gate is the database's, not
-   * this screen's.
-   */
-  const [unread, setUnread] = useState(0);
-
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      void fetchUnreadCount().then((count) => {
-        if (!cancelled) setUnread(count);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, []),
-  );
+  // THE unread number (2026-12-13, lib/unread.ts) — same as the bells.
+  const unread = useUnreadTotal();
 
   const removeAccount = async () => {
     setBusy(true);
