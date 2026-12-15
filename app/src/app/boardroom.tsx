@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentAvatar, AgentSeat, BriefingCardView } from '@/components/board/BoardParts';
+import { LiveTalk, type LiveTalkTarget } from '@/components/board/LiveTalk';
 import { MemorySheet } from '@/components/board/MemorySheet';
 import { AppText, Button, Card, Chip, EmptyState } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
@@ -51,6 +52,7 @@ import {
 } from '@/lib/board';
 import { assignVoices, speakAs, stopBoardVoice } from '@/lib/boardVoice';
 import { success, tapLight, tapMedium, warn } from '@/lib/haptics';
+import { CHIEF_OF_STAFF } from '@/lib/liveVoice';
 import { speechOutputSupported } from '@/lib/speech';
 
 /**
@@ -192,6 +194,11 @@ export default function BoardroomScreen() {
   const [voices, setVoices] = useState<Record<string, string | null>>({});
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [memoryFor, setMemoryFor] = useState<BoardAgent | 'board' | null>(null);
+  const [talkTo, setTalkTo] = useState<LiveTalkTarget>(null);
+  const talkLive = (a: { key: string; display_name: string }) => {
+    if (inMeeting) meeting.stop();
+    setTalkTo({ key: a.key, name: a.display_name });
+  };
   const [showSettings, setShowSettings] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -253,6 +260,7 @@ export default function BoardroomScreen() {
           title: 'Boardroom',
           headerRight: () => (
             <View style={styles.headerButtons}>
+              <HeaderIcon icon="call-outline" label="Talk live with the Chief of Staff" onPress={() => talkLive(CHIEF_OF_STAFF)} />
               <HeaderIcon icon="bookmarks-outline" label="Whole-board memory" onPress={() => setMemoryFor('board')} />
               <HeaderIcon icon="options-outline" label="Boardroom settings" onPress={() => setShowSettings((v) => !v)} />
             </View>
@@ -333,6 +341,7 @@ export default function BoardroomScreen() {
                 phase={inMeeting ? meeting.phase : 'idle'}
                 sentence={inMeeting ? meeting.sentence - 1 : -1}
                 onMemory={() => setMemoryFor(current.agent)}
+                onTalk={() => talkLive(current.agent)}
                 onPlay={() => meeting.start(order.indexOf(current))}
               />
             ) : focusAgent ? (
@@ -344,7 +353,10 @@ export default function BoardroomScreen() {
                 <AppText variant="caption" color={colors.textMuted}>
                   No report from this seat yet.
                 </AppText>
-                <Button label="Memory" icon="bookmark-outline" variant="secondary" size="sm" onPress={() => setMemoryFor(focusAgent)} />
+                <View style={styles.row}>
+                  <Button label="Talk live" icon="call" variant="primary" size="sm" onPress={() => talkLive(focusAgent)} />
+                  <Button label="Memory" icon="bookmark-outline" variant="secondary" size="sm" onPress={() => setMemoryFor(focusAgent)} />
+                </View>
               </Card>
             ) : null}
 
@@ -382,6 +394,7 @@ export default function BoardroomScreen() {
       ) : null}
 
       <MemorySheet agent={memoryFor} onClose={() => setMemoryFor(null)} />
+      <LiveTalk target={talkTo} onClose={() => setTalkTo(null)} />
     </KeyboardAvoidingView>
   );
 }
@@ -401,12 +414,14 @@ function AgentPanel({
   phase,
   sentence,
   onMemory,
+  onTalk,
   onPlay,
 }: {
   seat: Seat;
   phase: Phase;
   sentence: number;
   onMemory: () => void;
+  onTalk: () => void;
   onPlay: () => void;
 }) {
   const { agent, briefing } = seat;
@@ -442,6 +457,7 @@ function AgentPanel({
       </View>
       <View style={styles.row}>
         {phase === 'idle' ? <Button label="Play this report" icon="play" variant="secondary" size="sm" onPress={onPlay} /> : null}
+        <Button label="Talk live" icon="call" variant="primary" size="sm" onPress={onTalk} />
         <Button label="Memory" icon="bookmark-outline" variant="ghost" size="sm" onPress={onMemory} />
       </View>
     </Card>
