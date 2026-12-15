@@ -49,3 +49,26 @@ Rotate: make a new `dcsv_` + 64 hex key, update the ElevenLabs secret, the vault
 Same as `docs/CLAUDE_CONNECTOR.md` → Deploy (`verify_jwt: false`, include `qbo-books/index.ts`),
 plus the two secrets (`POST /v1/projects/kjamxfezsathrsbztiln/secrets`). Smoke test:
 `GET …/mcp/voice/tools/billing_check` with no key → 401, with the key → 200 `ok: true`.
+
+## Live talk in the Boardroom (2026-12-15)
+
+Devon talks with any seat, in its ElevenLabs voice, from /boardroom ("Talk live" on a seat,
+phone icon in the header = Chief of Staff).
+
+- `supabase/functions/voice-token` (verify_jwt **on**, owner / operator / developer only)
+  maps a seat key (`chief`, `marketing`, `cfo`, `quality`, `growth`, `invoices`, `portfolio`)
+  to its agent id and returns a short-lived WebRTC conversation token from
+  `GET https://api.elevenlabs.io/v1/convai/conversation/token?agent_id=…`.
+  Secret `ELEVENLABS_API_KEY` (vault `80 Secrets/elevenlabs-api-key.txt`). Optional
+  `ELEVENLABS_AGENTS` JSON overrides the seat → agent map.
+- Web (app.dcsolarkc.com): `components/board/LiveTalk.tsx` runs the session in the page with
+  `@elevenlabs/client` (`components/board/LiveCallView.tsx`).
+- Phone: `LiveTalk.native.tsx` opens `https://app.dcsolarkc.com/voice-call#t=…&n=…&embed=1`
+  in a `react-native-webview` (mic granted to the page, inline playback). The page posts
+  `{type:'ended'}` back to close the sheet. The native app never bundles `@elevenlabs/client`
+  (`LiveCallView.native.tsx` is a stub), so Twilio keeps the only native WebRTC stack.
+  Refused while a Twilio call is live. Needs a build with react-native-webview (runtime 8);
+  older builds show "update from TestFlight".
+- Once live talk is deployed, turn **ElevenLabs auth on** for all seven agents
+  (`platform_settings.auth.enable_auth = true`) so a bare agent id can no longer start a call.
+  The ElevenLabs "talk to agent" test links stop working after that, by design.
