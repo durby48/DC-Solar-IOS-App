@@ -157,7 +157,7 @@ node -e "console.log(require('crypto').randomBytes(30).toString('base64url'))"
 ```
 
 Then set every secret in one call (PAT in
-`C:\Durbin Enterprises\config\secrets\supabase-access-token.txt`):
+`C:\Durbin Enterprises\DC Solar KC\80 Secrets\supabase-access-token.txt`):
 
 ```
 curl -X POST "https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/secrets" \

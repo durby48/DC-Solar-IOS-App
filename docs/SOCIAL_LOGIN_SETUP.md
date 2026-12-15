@@ -134,7 +134,7 @@ Apple** → enable → paste Services ID, Team ID, Key ID and the `.p8` contents
 *native* bundle id is accepted too.
 
 **Google goes through the Management API.** PAT in
-`C:\Durbin Enterprises\config\secrets\supabase-access-token.txt`.
+`C:\Durbin Enterprises\DC Solar KC\80 Secrets\supabase-access-token.txt`.
 
 ```
 curl -X PATCH "https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/config/auth" \

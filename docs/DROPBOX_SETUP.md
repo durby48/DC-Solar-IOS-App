@@ -57,7 +57,7 @@ curl -X POST "https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/database
   -d '{"query":"update public.integration_secrets set refresh_token = '"'"'<REFRESH_TOKEN>'"'"', access_token = null, expires_at = null, updated_at = now() where company = '"'"'dc-solar'"'"' and provider = '"'"'dropbox'"'"';"}'
 ```
 
-The PAT lives in `C:\Durbin Enterprises\config\secrets\supabase-access-token.txt`.
+The PAT lives in `C:\Durbin Enterprises\DC Solar KC\80 Secrets\supabase-access-token.txt`.
 Never paste the app secret or the refresh token into a file inside this repo.
 
 **C. Run the backfill** (below) so the 36 existing jobs get folders and the
@@ -164,7 +164,7 @@ Photo bytes and tokens are never logged.
 ### The one-time backfill (after steps A–B)
 
 `DROPBOX_SYNC_SECRET` is the edge-function secret. As of 2026-09-12 there is
-**no** `dropbox-sync-secret.txt` in `C:\Durbin Enterprises\config\secrets\`
+**no** `dropbox-sync-secret.txt` in `C:\Durbin Enterprises\DC Solar KC\80 Secrets\`
 (the August doc said there was); read the value from
 `GET https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/secrets` with
 the PAT, or from `select command from cron.job where jobname =

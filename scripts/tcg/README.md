@@ -41,7 +41,7 @@ bundle. Run it first; the output is the review.
 
 `--source` takes the checkout folder or `cards/cards.json` itself.
 `--secrets <dir>` overrides where `supabase-service-role-keys.txt` is read from
-(default `C:\Durbin Enterprises\config\secrets`). The key is **never** inside
+(default `C:\Durbin Enterprises\DC Solar KC\80 Secrets`). The key is **never** inside
 this repo.
 
 Its own `package.json` and `node_modules/` are deliberate: `sharp` is a native
