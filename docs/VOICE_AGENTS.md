@@ -72,3 +72,17 @@ phone icon in the header = Chief of Staff).
 - Once live talk is deployed, turn **ElevenLabs auth on** for all seven agents
   (`platform_settings.auth.enable_auth = true`) so a bare agent id can no longer start a call.
   The ElevenLabs "talk to agent" test links stop working after that, by design.
+
+Deploy `voice-token` (multipart; on Windows PowerShell 5.1 put the metadata JSON in a file and
+pass `-F "metadata=<file;type=application/json"`, because inline JSON loses its quotes):
+
+```
+POST https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/functions/deploy?slug=voice-token
+  metadata: {"entrypoint_path":"voice-token/index.ts","name":"voice-token","verify_jwt":true}
+  file: voice-token/index.ts
+```
+
+Smoke test: `POST …/functions/v1/voice-token` with no auth → 401.
+
+**Status (2026-12-15):** secret set, `voice-token` v1 ACTIVE, web /voice-call live, iOS build 45
+(runtime 8) sent to TestFlight. ElevenLabs agent auth is **not yet on** (needs Devon's yes).
