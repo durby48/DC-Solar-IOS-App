@@ -27,6 +27,8 @@ import {
 import { colors, radii, spacing, typography } from '@/constants/theme';
 import { getDocumentUrl } from '@/lib/data';
 import { haptics } from '@/lib/haptics';
+import { hasSendStatus, isInvoicePaid } from '@/lib/invoiceStatus';
+import { InvoiceStatusToggle } from '@/components/InvoiceStatusToggle';
 import { shareDocument, viewDocument } from '@/lib/pdf';
 import { formatShortDate, todayISO } from '@/lib/dates';
 import {
@@ -449,6 +451,9 @@ export function JobInvoices({
     const busyDelete = deletingId === entry.id;
     const editing = editingId === entry.id;
     const revisable = isRevisable(entry);
+    // Invoices carry the Drafted / Sent / Pending toggle (or a Paid badge)
+    // under the row instead of the raw status pill.
+    const sendStatus = hasSendStatus(entry);
     return (
       <FadeInUp key={entry.id} index={index}>
         <View style={index > 0 ? styles.rowBorderTop : undefined}>
@@ -467,7 +472,7 @@ export function JobInvoices({
                 {entryTitle(entry)}
               </AppText>
               <View style={styles.metaRow}>
-                {entry.status ? (
+                {entry.status && !sendStatus ? (
                   <Pill
                     label={entry.status}
                     bg={colors.sunLight}
@@ -589,6 +594,22 @@ export function JobInvoices({
               </View>
             </View>
           </AnimatedPressable>
+          {sendStatus ? (
+            <View style={styles.sendStatusRow}>
+              <InvoiceStatusToggle
+                entryId={entry.id}
+                status={entry.status}
+                paid={isInvoicePaid(entry.amount, paid)}
+                onChanged={(next) => {
+                  setStatus(null);
+                  setEntries((rows) =>
+                    rows.map((r) => (r.id === entry.id ? { ...r, status: next } : r)),
+                  );
+                }}
+                onError={(message) => setStatus({ kind: 'error', message })}
+              />
+            </View>
+          ) : null}
           {confirming ? (
             <AppText
               variant="caption"
@@ -946,6 +967,14 @@ const styles = StyleSheet.create({
   },
   iconButtonDanger: {
     backgroundColor: colors.danger,
+  },
+  // Lines the toggle up under the title: row padding + icon + gap.
+  sendStatusRow: {
+    marginTop: -spacing.sm,
+    paddingLeft: spacing.md + 32 + spacing.sm,
+    paddingRight: spacing.md,
+    paddingBottom: spacing.sm,
+    backgroundColor: colors.surface,
   },
   confirmHint: {
     paddingHorizontal: spacing.md,

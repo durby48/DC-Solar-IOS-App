@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react
 import { useFocusEffect } from 'expo-router';
 
 import { JobPicker } from '@/components/financials/ExpenseLedger';
+import { InvoiceStatusToggle } from '@/components/InvoiceStatusToggle';
 import { Field } from '@/components/forms/Field';
 import { StatusPill } from '@/components/StatusPill';
 import {
@@ -31,6 +32,13 @@ import {
   updateFinanceEntry,
 } from '@/lib/documents';
 import { fetchFinancials, type LaborRun, type LedgerEntry } from '@/lib/financials';
+import {
+  INVOICE_SEND_STATUSES,
+  hasSendStatus,
+  invoiceSendStatus,
+  isInvoicePaid,
+  type InvoiceSendStatus,
+} from '@/lib/invoiceStatus';
 import * as haptics from '@/lib/haptics';
 import { type Job } from '@/lib/types';
 import { shareDocument, viewDocument } from '@/lib/pdf';
@@ -103,6 +111,14 @@ const JOB_STATUS: { key: JobStatusFilter; label: string }[] = [
   { key: 'completed', label: 'Completed' },
 ];
 
+/** Invoice views: filter by send status (paid is derived from payments). */
+type SendFilter = 'any' | InvoiceSendStatus | 'paid';
+const SEND_FILTERS: { key: SendFilter; label: string }[] = [
+  { key: 'any', label: 'Any status' },
+  ...INVOICE_SEND_STATUSES,
+  { key: 'paid', label: 'Paid' },
+];
+
 function inPeriod(dateISO: string | null, period: Period): boolean {
   if (period === 'all') return true;
   if (!dateISO) return false;
@@ -167,6 +183,7 @@ export default function LedgerScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [period, setPeriod] = useState<Period>('all');
   const [jobStatus, setJobStatus] = useState<JobStatusFilter>('all');
+  const [sendFilter, setSendFilter] = useState<SendFilter>('any');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Two-tap delete, same pattern as the expense ledger: first tap arms the
@@ -229,6 +246,17 @@ export default function LedgerScreen() {
     }
   }, [load]);
 
+  /** job key ('company' for no job) -> sum of payments received. */
+  const paidByJob = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of entries ?? []) {
+      if (e.type !== 'payment') continue;
+      const key = e.job_id ?? 'company';
+      map.set(key, (map.get(key) ?? 0) + e.amount);
+    }
+    return map;
+  }, [entries]);
+
   // Entry views: filter → group per job (pipeline order, company bucket last).
   const groups = useMemo<JobGroup[]>(() => {
     if (view === 'contracted' || view === 'contracted-ytd' || view === 'labor' || !entries)
@@ -248,6 +276,12 @@ export default function LedgerScreen() {
         const completed = stage === 'Complete';
         if (jobStatus === 'active' && (completed || !stage)) return false;
         if (jobStatus === 'completed' && !completed) return false;
+      }
+      if (type === 'invoice' && sendFilter !== 'any') {
+        if (!hasSendStatus(e)) return false;
+        const paid = e.job_id != null && isInvoicePaid(e.amount, paidByJob.get(e.job_id) ?? 0);
+        if (sendFilter === 'paid') return paid;
+        if (paid || invoiceSendStatus(e.status) !== sendFilter) return false;
       }
       return true;
     });
@@ -276,7 +310,7 @@ export default function LedgerScreen() {
     const company = byJob.get('company');
     if (company) ordered.push(company);
     return ordered;
-  }, [view, entries, jobs, jobOrder, period, jobStatus]);
+  }, [view, entries, jobs, jobOrder, period, jobStatus, sendFilter, paidByJob]);
 
   // Contracted views: jobs by stage + their contract (invoice) value.
   // 'contracted' = actively contracted stages only; 'contracted-ytd' keeps
@@ -298,17 +332,6 @@ export default function LedgerScreen() {
       .filter((job): job is JobInfo => !!job && stages.includes(job.stage))
       .map((job) => ({ job, value: invoiceTotals.get(job.id) ?? 0 }));
   }, [view, entries, jobs, jobOrder]);
-
-  /** job key ('company' for no job) -> sum of payments received. */
-  const paidByJob = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const e of entries ?? []) {
-      if (e.type !== 'payment') continue;
-      const key = e.job_id ?? 'company';
-      map.set(key, (map.get(key) ?? 0) + e.amount);
-    }
-    return map;
-  }, [entries]);
 
   /**
    * What a job is expected to collect - the basis the PAID view compares
@@ -679,6 +702,30 @@ export default function LedgerScreen() {
     );
   };
 
+  /**
+   * Drafted / Sent / Pending under an invoice row. A paid invoice already says
+   * "Paid in full" on the row itself, so it gets no toggle.
+   */
+  const renderSendStatus = (entry: LedgerEntry, jobKey: string) => {
+    if (!hasSendStatus(entry) || paymentStatus(entry, jobKey)?.full) return null;
+    return (
+      <View style={styles.sendStatusRow}>
+        <InvoiceStatusToggle
+          entryId={entry.id}
+          status={entry.status}
+          paid={false}
+          onChanged={(next) => {
+            setError(null);
+            setEntries((rows) =>
+              rows ? rows.map((r) => (r.id === entry.id ? { ...r, status: next } : r)) : rows,
+            );
+          }}
+          onError={setError}
+        />
+      </View>
+    );
+  };
+
   /** The inline "assign to job" panel, rendered under an assigning row. */
   const renderAssignPanel = (entry: LedgerEntry) => (
     <View style={styles.assignPanel}>
@@ -736,6 +783,9 @@ export default function LedgerScreen() {
       <>
         {!jobCardView && view !== 'labor' ? chipRow(PERIODS, period, setPeriod as never) : null}
         {view === 'invoices' ? chipRow(JOB_STATUS, jobStatus, setJobStatus as never) : null}
+        {!jobCardView && view !== 'labor' && ENTRY_TYPE[view] === 'invoice'
+          ? chipRow(SEND_FILTERS, sendFilter, setSendFilter as never)
+          : null}
 
         <Card style={styles.totalCard}>
           <AppText variant="section" color={hubColors.systems.fg}>
@@ -977,6 +1027,7 @@ export default function LedgerScreen() {
                   {group.entries.map((entry, i) => (
                     <View key={entry.id}>
                       {renderEntry(entry, i, group.key)}
+                      {renderSendStatus(entry, group.key)}
                       {assignId === entry.id ? renderAssignPanel(entry) : null}
                     </View>
                   ))}
@@ -1055,6 +1106,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   /** Soft green when the job has paid this row's figure in full. */
+  sendStatusRow: {
+    marginTop: -spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    backgroundColor: colors.surface,
+  },
   entryRowPaid: {
     backgroundColor: colors.mintSoft,
   },

@@ -794,7 +794,7 @@ const TOOLS: ToolDef[] = [
         const row = {
           job_number: j.job_number, job: j.name, stage: j.stage, customer: j.customers?.name ?? null, customer_phone: j.customers?.phone ?? null,
           invoiced: m.invoiced, paid: m.paid, balance: m.balance,
-          last_invoice: invs[0] ? { number: invs[0].document_number, date: invs[0].occurred_on, days_ago: invs[0].occurred_on ? dayDiff(invs[0].occurred_on, todayCentral()) : null } : null,
+          last_invoice: invs[0] ? { number: invs[0].document_number, date: invs[0].occurred_on, status: invs[0].status, days_ago: invs[0].occurred_on ? dayDiff(invs[0].occurred_on, todayCentral()) : null } : null,
         };
         if (j.stage === 'Pending Payment') {
           outstanding.push(row);
@@ -1193,7 +1193,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'billing_check',
     title: 'Billing check',
-    description: 'Money that needs chasing, from the app ledger: jobs where the work is done but no invoice exists, invoices still in draft (not sent), open balances grouped by age of the last invoice (0–30, 31–60, 61–90, 90+ days), and Complete jobs with nothing paid. For the Fractional CFO and Invoices & Reviews agents.',
+    description: 'Money that needs chasing, from the app ledger: jobs where the work is done but no invoice exists, invoices still Drafted (not sent to the customer, and not already paid), invoices marked Sent / Pending that are still unpaid, open balances grouped by age of the last invoice (0–30, 31–60, 61–90, 90+ days), and Complete jobs with nothing paid. For the Fractional CFO and Invoices & Reviews agents.',
     inputSchema: { type: 'object', properties: {} },
     async run(_a, c) {
       const today = todayCentral();
@@ -1205,7 +1205,7 @@ const TOOLS: ToolDef[] = [
       if (error) throw new ToolError(error.message);
       const worked = new Set((past ?? []).map((r: any) => r.job_id));
       const EARLY = new Set(['Pending Estimate', 'Pending Contract']);
-      const notInvoiced: unknown[] = [], drafts: unknown[] = [], completeUnpaid: unknown[] = [];
+      const notInvoiced: unknown[] = [], drafts: unknown[] = [], sentUnpaid: unknown[] = [], completeUnpaid: unknown[] = [];
       const aging: Record<string, unknown[]> = { '0-30': [], '31-60': [], '61-90': [], '90+': [] };
       let openTotal = 0;
       for (const j of (jobRows ?? []) as Record<string, any>[]) {
@@ -1215,20 +1215,27 @@ const TOOLS: ToolDef[] = [
         const base = { job_id: j.id, job_number: j.job_number, job: j.name, stage: j.stage, customer_id: j.customer_id, customer: j.customers?.name ?? null, customer_email: j.customers?.email ?? null };
         const workDone = j.stage === 'Pending Payment' || j.stage === 'Complete' || !!j.completed_on || (worked.has(j.id) && !EARLY.has(j.stage));
         if (workDone && !invs.length) notInvoiced.push({ ...base, completed_on: j.completed_on, estimate: m.estimate });
-        for (const d of invs.filter((e) => e.status === 'draft')) drafts.push({ ...base, number: d.document_number, amount: d.amount, date: d.occurred_on });
+        // Invoice send status (2026-12-14): draft = not sent, sent / pending = with the customer.
+        // Paid is derived (the job's payments cover the invoice), so a paid invoice is never "still draft".
+        for (const d of invs) {
+          if (!d.document_number || m.paid >= d.amount - 0.005) continue;
+          const row = { ...base, number: d.document_number, amount: d.amount, date: d.occurred_on, status: d.status };
+          if (d.status === 'draft') drafts.push(row);
+          else if (d.status === 'sent' || d.status === 'pending') sentUnpaid.push(row);
+        }
         if (j.stage === 'Complete' && m.paid <= 0.005) completeUnpaid.push({ ...base, invoiced: m.invoiced, completed_on: j.completed_on });
         if (m.balance > 0.005 && invs.length) {
           const age = invs[0].occurred_on ? dayDiff(invs[0].occurred_on, today) : null;
           const bucket = age == null || age <= 30 ? '0-30' : age <= 60 ? '31-60' : age <= 90 ? '61-90' : '90+';
-          aging[bucket].push({ ...base, balance: m.balance, invoiced: m.invoiced, paid: m.paid, last_invoice: invs[0].document_number, last_invoice_date: invs[0].occurred_on, days: age });
+          aging[bucket].push({ ...base, balance: m.balance, invoiced: m.invoiced, paid: m.paid, last_invoice: invs[0].document_number, last_invoice_date: invs[0].occurred_on, last_invoice_status: invs[0].status, days: age });
           openTotal += m.balance;
         }
       }
       return {
         as_of: today, open_balance_total: money(openTotal),
         open_by_age: aging, overdue_over_30_days: [...aging['31-60'], ...aging['61-90'], ...aging['90+']].length,
-        work_done_not_invoiced: notInvoiced, invoices_still_draft: drafts, complete_nothing_paid: completeUnpaid,
-        note: 'App ledger (finance_entries). Age is from the newest invoice date; payment terms are not stored.',
+        work_done_not_invoiced: notInvoiced, invoices_still_draft: drafts, invoices_sent_unpaid: sentUnpaid, complete_nothing_paid: completeUnpaid,
+        note: 'App ledger (finance_entries). Invoice status is set by hand in the app: draft = not sent yet, sent, pending = waiting on payment; recorded = older invoice with no send status. Paid is derived from payments. Age is from the newest invoice date; payment terms are not stored.',
       };
     },
   },
