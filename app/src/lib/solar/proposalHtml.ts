@@ -153,8 +153,19 @@ export function buildProposalHtml(p: SolarProposal, d: Derived, opts: { prepared
     )
     .join('');
 
+  // Per-module wording (2026-12-15, Devon prices by the panel): "112 modules × $750 each
+  // ($1.705/W)". The $/W shows three decimals when two would not multiply back to the total.
+  const moduleWatts = specNumber(d.equipment.module, 'watts', 440);
+  const ppw = Number(p.pricing.price_per_watt) || 0;
+  const perModule = Math.round(ppw * moduleWatts * 100) / 100;
+  const ppwText = Math.abs(ppw * 100 - Math.round(ppw * 100)) > 1e-6 ? `$${ppw.toFixed(3)}` : formatMoney(ppw, true);
   const priceRows: [string, string, string?][] = [
-    [`System price (${kw(d.size.kw_dc)} kW × ${formatMoney(p.pricing.price_per_watt, true)}/W)`, formatMoney(f.base_price)],
+    [
+      d.size.modules > 0
+        ? `System price (${int(d.size.modules)} modules × ${formatMoney(perModule, perModule % 1 !== 0)} each, ${kw(d.size.kw_dc)} kW at ${ppwText}/W)`
+        : `System price (${kw(d.size.kw_dc)} kW × ${ppwText}/W)`,
+      formatMoney(f.base_price),
+    ],
     ...(p.pricing.adders ?? []).filter((a) => a.amount).map((a) => [a.label, formatMoney(a.amount)] as [string, string]),
     ...(p.pricing.discounts ?? []).filter((a) => a.amount).map((a) => [a.label, `−${formatMoney(Math.abs(a.amount))}`] as [string, string]),
     ['Total investment', formatMoney(f.price), 'grand'],
