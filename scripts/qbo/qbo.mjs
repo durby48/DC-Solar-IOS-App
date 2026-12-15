@@ -7,8 +7,8 @@
 // the app's connection keeps working.
 //
 // Secrets come from files outside the repo, never from git:
-//   SUPABASE_PAT_FILE  (default C:\Durbin Enterprises\config\secrets\supabase-access-token.txt)
-//   QBO_KEYS_FILE      (default C:\Durbin Enterprises\config\secrets\quickbooks.txt — QBO_PROD_CLIENT_ID / _SECRET)
+//   SUPABASE_PAT_FILE  (default C:\Durbin Enterprises\DC Solar KC\80 Secrets\supabase-access-token.txt)
+//   QBO_KEYS_FILE      (default C:\Durbin Enterprises\DC Solar KC\80 Secrets\quickbooks.txt — QBO_PROD_CLIENT_ID / _SECRET)
 //
 // CLI:  node scripts/qbo/qbo.mjs get "companyinfo/<realm>"
 //       node scripts/qbo/qbo.mjs query "select * from Account"
@@ -19,8 +19,8 @@ import { readFileSync } from 'node:fs';
 const PROJECT = 'kjamxfezsathrsbztiln';
 const COMPANY = 'dc-solar';
 const MINOR = '75';
-const PAT_FILE = process.env.SUPABASE_PAT_FILE ?? 'C:\\Durbin Enterprises\\config\\secrets\\supabase-access-token.txt';
-const KEYS_FILE = process.env.QBO_KEYS_FILE ?? 'C:\\Durbin Enterprises\\config\\secrets\\quickbooks.txt';
+const PAT_FILE = process.env.SUPABASE_PAT_FILE ?? 'C:\\Durbin Enterprises\\DC Solar KC\\80 Secrets\\supabase-access-token.txt';
+const KEYS_FILE = process.env.QBO_KEYS_FILE ?? 'C:\\Durbin Enterprises\\DC Solar KC\\80 Secrets\\quickbooks.txt';
 
 const pat = readFileSync(PAT_FILE, 'utf8').match(/sbp_[A-Za-z0-9]+/)?.[0];
 if (!pat) throw new Error(`No sbp_ token in ${PAT_FILE}`);
