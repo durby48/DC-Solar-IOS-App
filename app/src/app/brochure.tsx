@@ -188,7 +188,7 @@ export default function BrochurePage() {
             {[
               'Pick a plan and book your first visit.',
               'Save a card securely — nothing is charged until after your first visit.',
-              'Your plan renews yearly, with a 2-year agreement.',
+              'Your plan renews yearly, with a 2-year agreement. Cancelling early costs a flat $250.',
             ].map((t, i) => (
               <View key={t} style={styles.listRow}>
                 <Text style={styles.step}>{i + 1}</Text>

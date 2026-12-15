@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
           job.plan_commercial ? ` (commercial${job.module_count ? `, ${job.module_count} panels` : ''})` : ''
         }: ${dollars} per year, 2-year agreement.`
       : null;
-    const tail = 'Nothing is charged until after your first service visit.';
+    const tail = 'Nothing is charged until after your first service visit. Cancelling before the 2-year agreement ends costs a flat $250 early-cancel fee.';
     let list = includes.length ? `Includes: ${includes.join('; ')}.` : null;
     const room = 1200 - [head, tail].filter(Boolean).join(' ').length - 1;
     if (list && list.length > room) list = `${list.slice(0, Math.max(0, room - 1)).replace(/[;,]?\s*\S*$/, '')}…`;
