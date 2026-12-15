@@ -49,6 +49,8 @@ const ALLOWED = [
   '/more/time-off',
   '/map',
   '/storm-reports',
+  // Solar proposals (2026-12-14): reps design and price for their own leads.
+  '/solar',
 ];
 
 function allowed(pathname: string): boolean {

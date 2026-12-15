@@ -8,6 +8,7 @@ import { AppointmentComposer, AppointmentItem } from '@/components/crm/workspace
 import { CurrentJobCard, StagePillControl } from '@/components/crm/workspace/CurrentJobCard';
 import { BookVisitForm, VisitCard } from '@/components/crm/workspace/ServiceVisit';
 import { RecordMiniMap } from '@/components/map/RecordMiniMap';
+import { RecordSolarProposals } from '@/components/solar/RecordSolarProposals';
 import { FieldMenuRow, FieldSelect } from '@/components/crm/workspace/FieldSelect';
 import { ScriptPanel } from '@/components/crm/workspace/ScriptPanel';
 import { TaskComposer } from '@/components/crm/workspace/TaskComposer';
@@ -819,6 +820,9 @@ export function DetailPanel({
           ) : null}
         </Section>
       ) : null}
+
+      {/* Solar proposals (2026-12-14): admins and sales; RLS picks the rows. */}
+      {role?.isAdmin || isSales ? <RecordSolarProposals record={record} Section={Section} /> : null}
 
       {record.kind === 'customer' && !isSales ? (
         <Section

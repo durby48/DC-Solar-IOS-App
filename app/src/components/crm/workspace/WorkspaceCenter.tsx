@@ -16,6 +16,8 @@ import {
   type RecordAction,
 } from '@/components/crm/workspace/RecordActions';
 
+import { startProposalForRecord } from '@/components/solar/RecordSolarProposals';
+import { fetchProposals } from '@/lib/solar/proposals';
 import { ActivityTimeline } from '@/components/crm/workspace/ActivityTimeline';
 import { EmailPane } from '@/components/crm/workspace/EmailPane';
 import { NoteEntry } from '@/components/crm/workspace/NoteEntry';
@@ -251,6 +253,24 @@ export function WorkspaceCenter({
     router.push({ pathname: '/document-builder', params: { jobId: result.jobId, type: 'estimate' } } as never);
   };
 
+  // Solar proposal (2026-12-14): the record's newest proposal, or a new one
+  // prefilled from the record. Every proposal is listed on the details panel.
+  const [solarBusy, setSolarBusy] = useState(false);
+  const openSolar = async () => {
+    setSolarBusy(true);
+    const existing = await fetchProposals(
+      record.kind === 'lead' ? { leadId: record.id } : { customerId: record.id, leadId: record.lead?.id },
+    );
+    const latest = existing.ok ? existing.rows[0] : undefined;
+    const target = latest ? { ok: true as const, id: latest.id } : await startProposalForRecord(record);
+    setSolarBusy(false);
+    if (!target.ok) {
+      setCallNotice(target.message);
+      return;
+    }
+    router.push({ pathname: '/solar/[id]', params: { id: target.id } } as never);
+  };
+
   const book = () => {
     if (record.kind === 'lead') {
       setSheet('book');
@@ -285,6 +305,9 @@ export function WorkspaceCenter({
     },
     ...(isAdmin
       ? [{ key: 'estimate', label: 'Estimate', icon: 'document-text-outline', onPress: () => void openEstimate(false), busy: estimateBusy } as RecordAction]
+      : []),
+    ...(isAdmin || isSales
+      ? [{ key: 'solar', label: 'Solar', icon: 'sunny-outline', onPress: () => void openSolar(), busy: solarBusy } as RecordAction]
       : []),
   ];
 

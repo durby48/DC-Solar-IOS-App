@@ -123,6 +123,10 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'storm-reports', title: 'Storm reports', icon: 'thunderstorm', href: '/storm-reports' as never, hub: 'crm', tone: 2, gate: 'admin', subtitle: 'Hail that hit leads and customers' },
   { key: 'removed-leads', title: 'Removed leads', icon: 'trash', href: '/removed-leads' as never, hub: 'crm', tone: 6, gate: 'admin', subtitle: 'Restore or delete for good' },
   { key: 'sales-resources', title: 'Sales resources', icon: 'library', href: '/resources' as never, hub: 'crm', tone: 5, gate: 'admin', subtitle: 'Brochure, script, objections' },
+  // Solar proposal tool (2026-12-14): design + price a system from a lead or
+  // customer. Sales reps reach it from their CRM records (the route is in
+  // lib/salesConfinement.ts); the tile is the admins' door.
+  { key: 'solar', title: 'Solar proposals', icon: 'sunny', href: '/solar' as never, hub: 'crm', tone: 5, gate: 'admin', subtitle: 'Design and price a system' },
   { key: 'lead-map', title: 'Lead map', icon: 'map', href: '/lead-map' as never, hub: 'crm', tone: 1, gate: 'admin', subtitle: 'Every lead and customer, pinned' },
   { key: 'sales', title: 'Sales', icon: 'trending-up', href: '/sales', hub: 'crm', tone: 5, gate: 'admin', subtitle: 'Pipeline money and marketing' },
   { key: 'email', title: 'Email', icon: 'mail', href: '/inbox', hub: 'crm', tone: 3, gate: 'admin', subtitle: 'The business mailbox' },

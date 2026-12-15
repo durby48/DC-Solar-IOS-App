@@ -255,6 +255,9 @@ export default function RootLayout() {
             {/* The voice assistant (build 43, 2026-12-07) — admins; the screen checks. */}
             <Stack.Screen name="assistant" options={{ title: 'Jarvis' }} />
             <Stack.Screen name="boardroom" options={{ title: 'Boardroom' }} />
+            {/* Solar proposals (2026-12-14) — admins and sales; the screens check. */}
+            <Stack.Screen name="solar/index" options={{ title: 'Solar proposals' }} />
+            <Stack.Screen name="solar/[id]" options={{ title: 'Solar proposal' }} />
           </Stack>
           {/* Sales: the Keypad button + window, bottom-right on every screen; for
               anyone, the green way back to a live call (2026-10-09). */}
