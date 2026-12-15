@@ -25,7 +25,7 @@ What was done on 2026-08-22 (full walkthrough stays in
   with `node scripts/auth/apple-secret.mjs` (see the script header) and re-PATCH
   `external_apple_secret`. Only web Apple sign-in breaks if it lapses; native
   uses `signInWithIdToken` and never needs it.
-- **Secrets on disk (never in git):** `C:\Durbin Enterprises\config\secrets\google-oauth-dcsolar.txt`
+- **Secrets on disk (never in git):** `C:\Durbin Enterprises\DC Solar KC\80 Secrets\google-oauth-dcsolar.txt`
   and `apple-signin-AuthKey_ZFPHJ32K5K.p8`.
 
 Still on Devon before `eas build`: confirm **Sign In with Apple is enabled on the

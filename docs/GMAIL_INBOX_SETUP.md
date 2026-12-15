@@ -56,7 +56,7 @@ settings, filters or signatures.
 
 | Thing | Where it lives | Notes |
 |---|---|---|
-| Service-account key JSON | `C:\Durbin Enterprises\config\secrets\gmail-sa-dcsolarkc.json` | Canonical local backup. Not in any git repo. |
+| Service-account key JSON | `C:\Durbin Enterprises\DC Solar KC\80 Secrets\gmail-sa-dcsolarkc.json` | Canonical local backup. Not in any git repo. |
 | The same JSON | Supabase function secret `GMAIL_SA_JSON` (project `kjamxfezsathrsbztiln`) | What the function actually reads. |
 | The same JSON | Vercel env `GOOGLE_SA_KEY` on the `dcsolarkc` project | Pre-existing, for the website. Unrelated to this app. |
 
@@ -108,7 +108,7 @@ Library → Gmail API → Enable**. Already enabled.
 
 ```
 POST https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/secrets
-Authorization: Bearer <PAT from config/secrets/supabase-access-token.txt>
+Authorization: Bearer <PAT from DC Solar KC/80 Secrets/supabase-access-token.txt>
 Content-Type: application/json
 
 [{ "name": "GMAIL_SA_JSON", "value": "<the entire contents of gmail-sa-dcsolarkc.json>" }]
@@ -162,7 +162,7 @@ map is explicit rather than derived.
 
 IAM → Service Accounts → `gmail-inbox-reader-dcsolar` → Keys → add a new JSON
 key, delete the old one. Then replace
-`config/secrets/gmail-sa-dcsolarkc.json`, re-run step 3, and update the Vercel
+`DC Solar KC/80 Secrets/gmail-sa-dcsolarkc.json`, re-run step 3, and update the Vercel
 `GOOGLE_SA_KEY` on the `dcsolarkc` project (the website uses the same key). No
 code change and no redeploy are needed — the function reads the secret at
 request time and caches only the short-lived access token.

@@ -306,7 +306,7 @@ Same shape as every other function here — Management API, multipart,
 
 ```
 POST https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/functions/deploy?slug=card-forge
-Authorization: Bearer <PAT from config/secrets/supabase-access-token.txt>
+Authorization: Bearer <PAT from DC Solar KC/80 Secrets/supabase-access-token.txt>
   metadata: {"entrypoint_path":"index.ts","name":"card-forge","verify_jwt":true}
   file:     supabase/functions/card-forge/index.ts
 ```

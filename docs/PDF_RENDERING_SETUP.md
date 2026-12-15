@@ -85,7 +85,7 @@ that exact filename; it is a contract, not a convention.
 
 ## 2. Set the secrets (Devon or a Claude session, ~2 min)
 
-PAT in `C:\Durbin Enterprises\config\secrets\supabase-access-token.txt`.
+PAT in `C:\Durbin Enterprises\DC Solar KC\80 Secrets\supabase-access-token.txt`.
 
 ```
 curl -X POST "https://api.supabase.com/v1/projects/kjamxfezsathrsbztiln/secrets" \

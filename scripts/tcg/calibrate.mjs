@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FUNCTION_SOURCE = join(HERE, '..', '..', 'supabase', 'functions', 'card-forge', 'index.ts');
-const DEFAULT_SECRETS = 'C:\\Durbin Enterprises\\config\\secrets';
+const DEFAULT_SECRETS = 'C:\\Durbin Enterprises\\DC Solar KC\\80 Secrets';
 const COMPANY = 'dc-solar';
 
 function fail(message) {

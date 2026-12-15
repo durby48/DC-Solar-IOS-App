@@ -10,7 +10,7 @@
  *
  * Usage (nothing is printed except the JWT, so it can be piped):
  *   node scripts/auth/apple-secret.mjs \
- *     --key "C:\Durbin Enterprises\config\secrets\apple-signin-AuthKey_ZFPHJ32K5K.p8" \
+ *     --key "C:\Durbin Enterprises\DC Solar KC\80 Secrets\apple-signin-AuthKey_ZFPHJ32K5K.p8" \
  *     --key-id ZFPHJ32K5K --team-id E4B2Y6BWCH \
  *     --client-id com.dcsolarkc.fieldapp.web [--days 180]
  *

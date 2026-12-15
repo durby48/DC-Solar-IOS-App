@@ -52,7 +52,7 @@ const SET_CODE = 'DCS26';
 const BUCKET = 'cards';
 const CREATED_BY = 'import:dc-solar-tcg';
 
-const DEFAULT_SECRETS = 'C:\\Durbin Enterprises\\config\\secrets';
+const DEFAULT_SECRETS = 'C:\\Durbin Enterprises\\DC Solar KC\\80 Secrets';
 
 /** Card art: 3:4 portraits, downscaled to fit a phone screen at 3x. */
 const ART_MAX = { width: 900, height: 1200 };

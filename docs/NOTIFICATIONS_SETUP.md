@@ -41,7 +41,7 @@ Remote pushes cannot deliver to iOS without an APNs key on Expo's servers.
 In a terminal:
 
 ```
-cd "C:\Durbin Enterprises\DC-Solar-IOS-App\app"
+cd "C:\Durbin Enterprises\DC Solar KC\20 Projects\App\DC-Solar-IOS-App\app"
 npx eas-cli credentials -p ios
 ```
 
