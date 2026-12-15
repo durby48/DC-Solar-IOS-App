@@ -62,6 +62,13 @@ const GRANT_MAX_S = 90 * 24 * 60 * 60;
 const REQUEST_TTL_S = 10 * 60;
 const CODE_TTL_S = 5 * 60;
 const SCOPE = 'dcsolar';
+// Voice agents (ElevenLabs Boardroom seats) can't do the OAuth dance, so they present one
+// long random static key instead. Only its SHA-256 is stored, as a function secret, with the
+// owner account it acts as. Unset = voice access off. Rotate by changing both secrets.
+const VOICE_KEY_SHA256 = (Deno.env.get('MCP_VOICE_KEY_SHA256') ?? '').trim().toLowerCase();
+const VOICE_KEY_EMAIL = (Deno.env.get('MCP_VOICE_KEY_EMAIL') ?? '').trim().toLowerCase();
+/** Tools a voice agent may not call: briefings are written only by the homework run. */
+const VOICE_BLOCKED_TOOLS = new Set(['post_board_briefing']);
 const TZ = 'America/Chicago';
 
 const CLAUDE_CALLBACKS = new Set(['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback']);
@@ -509,7 +516,7 @@ async function revokeEndpoint(req: Request): Promise<Response> {
 
 // ------------------------------------------------------------------ bearer check
 
-type Caller = Staff & { grantId: string; userId: string };
+type Caller = Staff & { grantId: string | null; userId: string; voice?: boolean };
 
 async function authenticate(req: Request): Promise<Caller | Response> {
   const m = (req.headers.get('authorization') ?? '').match(/^Bearer\s+(\S+)$/i);
@@ -519,6 +526,12 @@ async function authenticate(req: Request): Promise<Caller | Response> {
     { 'www-authenticate': `Bearer realm="DC Solar", resource_metadata="${PRM_URL}"${desc ? `, error="invalid_token", error_description="${desc}"` : ''}, scope="${SCOPE}"` },
   );
   if (!m) return unauthorized();
+  if (m[1].startsWith('dcsv_')) {
+    if (!VOICE_KEY_SHA256 || !VOICE_KEY_EMAIL || (await sha256Hex(m[1])) !== VOICE_KEY_SHA256) return unauthorized('The voice key is invalid.');
+    const staff = await adminStaff(VOICE_KEY_EMAIL);
+    if (!staff) return unauthorized('This account can no longer use the DC Solar connector.');
+    return { ...staff, grantId: null, userId: '', voice: true };
+  }
   const { data } = await db.from('mcp_oauth_tokens').select('grant_id, kind, expires_at').eq('token_hash', await sha256Hex(m[1])).maybeSingle();
   if (!data || data.kind !== 'access' || new Date(data.expires_at).getTime() < Date.now()) return unauthorized('The access token is invalid or expired.');
   const { data: g } = await db.from('mcp_oauth_grants').select('id, user_id, email, revoked_at, expires_at').eq('id', data.grant_id).maybeSingle();
@@ -1230,18 +1243,18 @@ const INSTRUCTIONS = [
   'The Boardroom tools (get_board_context, post_board_briefing, save_board_memory) are for the weekday 5:45 AM homework run and for "remember this for the board"; read get_board_context first and follow its memory. Briefings only report: never say anything was sent or changed.',
 ].join(' ');
 
-function toolList() {
-  return TOOLS.map((t) => ({
+function toolList(caller?: Caller) {
+  return TOOLS.filter((t) => !(caller?.voice && VOICE_BLOCKED_TOOLS.has(t.name))).map((t) => ({
     name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
     annotations: { title: t.title, readOnlyHint: !t.write, destructiveHint: false, idempotentHint: !t.write, openWorldHint: false },
   }));
 }
 
 async function callTool(name: string, args: Record<string, any>, caller: Caller) {
-  const tool = TOOLS.find((t) => t.name === name);
+  const tool = TOOLS.find((t) => t.name === name && !(caller.voice && VOICE_BLOCKED_TOOLS.has(t.name)));
   if (!tool) return { error: { code: -32602, message: `Unknown tool: ${name}` } };
   const audit = (ok: boolean, error?: string) => db.from('mcp_audit').insert({
-    grant_id: caller.grantId, email: caller.email, tool: name, ok, error: error ?? null,
+    grant_id: caller.grantId, email: caller.voice ? `${caller.email} (voice)` : caller.email, tool: name, ok, error: error ?? null,
     args: JSON.parse(JSON.stringify(args ?? {}, (_k, v) => (typeof v === 'string' && v.length > 300 ? `${v.slice(0, 300)}…` : v))),
   });
   try {
@@ -1279,7 +1292,7 @@ async function handleRpc(msg: RpcMsg, caller: Caller): Promise<Record<string, un
     case 'ping':
       return reply({});
     case 'tools/list':
-      return reply({ tools: toolList() });
+      return reply({ tools: toolList(caller) });
     case 'tools/call': {
       const r = await callTool(String(msg.params?.name ?? ''), (msg.params?.arguments ?? {}) as Record<string, any>, caller);
       return 'error' in r ? { jsonrpc: '2.0', id: msg.id, error: r.error } : reply(r.result);
@@ -1311,6 +1324,25 @@ async function mcpEndpoint(req: Request): Promise<Response> {
   return out ? json(out) : new Response(null, { status: 202, headers: CORS });
 }
 
+// ------------------------------------------------------------------ voice REST endpoint
+// ElevenLabs webhook tools can't speak MCP on our plan, so the Boardroom voice agents call
+// POST /mcp/voice/tools/<tool> with the tool's arguments as the JSON body (GET for no-arg
+// tools). Same tools, same audit, voice key only.
+
+async function voiceToolEndpoint(req: Request, name: string): Promise<Response> {
+  const caller = await authenticate(req);
+  if (caller instanceof Response) return caller;
+  if (!caller.voice) return json({ ok: false, error: 'This endpoint is for the voice agents only.' }, 403);
+  const args = req.method === 'POST' ? await req.json().catch(() => ({})) : Object.fromEntries(new URL(req.url).searchParams);
+  const r = await callTool(name, (args && typeof args === 'object' && !Array.isArray(args) ? args : {}) as Record<string, any>, caller);
+  if ('error' in r) return json({ ok: false, error: (r.error as { message: string }).message }, 404);
+  const res = r.result as { content: { text: string }[]; isError: boolean };
+  const text = res.content[0]?.text ?? '';
+  let data: unknown = text;
+  try { data = JSON.parse(text); } catch { /* plain-text error message */ }
+  return json(res.isError ? { ok: false, error: data } : { ok: true, data });
+}
+
 // ------------------------------------------------------------------ router
 
 Deno.serve(async (req) => {
@@ -1320,6 +1352,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   try {
     if (path === '/' || path === '') return await mcpEndpoint(req);
+    const vt = path.match(/^\/voice\/tools\/([a-z_]{1,64})\/?$/);
+    if (vt && (req.method === 'POST' || req.method === 'GET')) return await voiceToolEndpoint(req, vt[1]);
     if (req.method === 'GET' && path.startsWith('/.well-known/oauth-protected-resource')) return json(protectedResourceMetadata());
     if (req.method === 'GET' && (path.startsWith('/.well-known/oauth-authorization-server') || path.startsWith('/.well-known/openid-configuration'))) {
       return json(authServerMetadata());
