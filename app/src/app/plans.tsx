@@ -24,6 +24,7 @@ const TERMS = [
   'Every plan is billed yearly, with a 2-year minimum agreement.',
   'Nothing is charged when they save their card — the first year is charged after the first service visit.',
   'The second year renews automatically 12 months later.',
+  'Cancelling before the 2-year agreement ends costs a flat $250 early-cancel fee, and the leak-free penetration warranty drops back to the base 3 years.',
   'Panel cleaning is an optional add-on, never included: 5% off with Bronze, 10% with Silver, 15% with Gold — the same as removal & reinstall.',
   'Commercial buildings use the commercial price: Bronze covers up to 100 panels, Silver up to 250, and anything over 250 panels is Gold. Put the panel count on the lead before booking.',
   'You can sell a custom yearly price; it is billed the same way.',
