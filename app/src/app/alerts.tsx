@@ -52,6 +52,8 @@ function iconFor(target: NotificationTarget | null): IconName {
       return 'mail-outline';
     case 'financials':
       return 'cash-outline';
+    case 'hr_form':
+      return 'document-text-outline';
     default:
       return 'notifications-outline';
   }

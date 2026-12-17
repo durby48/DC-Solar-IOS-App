@@ -7,6 +7,7 @@
     { "source": "/crm/:id", "destination": "/crm/[id]" },
     { "source": "/cards/:id", "destination": "/cards/[id]" },
     { "source": "/inbox/:threadId", "destination": "/inbox/[threadId]" },
-    { "source": "/solar/:id", "destination": "/solar/[id]" }
+    { "source": "/solar/:id", "destination": "/solar/[id]" },
+    { "source": "/forms/:id", "destination": "/forms/[id]" }
   ]
 }

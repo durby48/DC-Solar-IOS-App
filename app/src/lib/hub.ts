@@ -95,7 +95,7 @@ export const HUBS: readonly Hub[] = [
   {
     key: 'hr',
     title: 'Human Resources',
-    subtitle: 'Hours, paystubs, time off, cards',
+    subtitle: 'Hours, paystubs, time off, forms',
     icon: 'people-circle',
     href: '/hub/hr' as never,
     gate: 'all',
@@ -147,6 +147,9 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'employees', title: 'Employees', icon: 'id-card', href: '/more/employees', hub: 'hr', tone: 4, gate: 'admin' },
   // Everyone (2026-10-08): crew get the winners, read-only; admins the editor.
   { key: 'eom', title: 'Employee of the Month', icon: 'trophy', href: '/more/employee-of-month', hub: 'hr', tone: 5, gate: 'all' },
+  // HR forms (2026-12-17): surveys and reviews to fill out; Devon and Isaiah
+  // also get every form's results here (hr_form_viewers, not the admin gate).
+  { key: 'forms', title: 'Forms', icon: 'document-text', href: '/forms' as never, hub: 'hr', tone: 1, gate: 'all', subtitle: 'Reviews and questions to fill out' },
 
   // ---- Systems Management ----
   { key: 'financials', title: 'Financials', icon: 'wallet', href: '/financials', hub: 'systems', tone: 'hr', gate: 'admin', subtitle: 'Live from QuickBooks' },

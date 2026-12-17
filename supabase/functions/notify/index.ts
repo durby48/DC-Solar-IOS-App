@@ -58,7 +58,9 @@ const COMPANY = 'dc-solar';
 // "no target" on the phone).
 type TargetType =
   | 'sms_thread' | 'call' | 'lead' | 'customer' | 'job' | 'schedule' | 'task' | 'appointment'
-  | 'storm' | 'email_thread' | 'prospects' | 'financials' | 'inbox' | 'test';
+  | 'storm' | 'email_thread' | 'prospects' | 'financials' | 'inbox' | 'test'
+  // 2026-12-17: an HR form to fill out → { formId? } opens that form.
+  | 'hr_form';
 type Target = { type: TargetType } & Record<string, string>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,6 +85,7 @@ const TARGET_RULES: Record<TargetType, Rule> = {
   financials: { required: {}, optional: {} },
   inbox: { required: {}, optional: {} },
   test: { required: {}, optional: {} },
+  hr_form: { required: {}, optional: { formId: UUID_RE } },
 };
 
 /** Accept a target only if it is exactly the contract; null otherwise (and say why in the log). */

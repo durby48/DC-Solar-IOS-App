@@ -37,6 +37,8 @@ export type NotificationTarget =
   | { type: 'financials' }
   // An email alert with no thread id → the inbox.
   | { type: 'inbox' }
+  // An HR form to fill out (2026-12-17) → that form, or the Forms list.
+  | { type: 'hr_form'; formId?: string }
   // Developer Tools → "Send me a test notification".
   | { type: 'test' };
 
@@ -110,6 +112,8 @@ export function parseNotificationTarget(data: unknown): NotificationTarget | nul
       const threadId = str(d.threadId);
       return threadId && THREAD_RE.test(threadId) ? { type: 'email_thread', threadId } : null;
     }
+    case 'hr_form':
+      return { type: 'hr_form', formId: id(d.formId) };
     case 'prospects':
     case 'financials':
     case 'inbox':

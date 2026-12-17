@@ -138,6 +138,10 @@ export function routeForTarget(target: NotificationTarget, who: TapperRole): Rou
       return who.isAdmin ? { pathname: '/financials' } : { pathname: '/' };
     case 'inbox':
       return who.isAdmin ? { pathname: '/inbox' } : { pathname: '/' };
+    case 'hr_form':
+      return target.formId
+        ? { pathname: '/forms/[id]', params: { id: target.formId } }
+        : { pathname: '/forms' };
     case 'test':
       return null;
   }
