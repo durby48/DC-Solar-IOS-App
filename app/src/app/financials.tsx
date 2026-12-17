@@ -279,8 +279,25 @@ function QboMirror({ refreshKey }: { refreshKey: number }) {
               {(showAllJobs ? sortedJobs : sortedJobs.slice(0, 8)).map((j) => (
                 <Pressable
                   key={j.qboId ?? j.title}
-                  disabled={!j.jobId}
-                  onPress={() => j.jobId && router.push({ pathname: '/job/[id]', params: { id: j.jobId } })}
+                  disabled={!j.qboId || !/^\d+$/.test(j.qboId)}
+                  onPress={() => {
+                    if (!j.qboId || !/^\d+$/.test(j.qboId)) return;
+                    const { start, end } = periodRange(period);
+                    // Per-expense view, live from QuickBooks; it links on to the job itself.
+                    router.push({
+                      pathname: '/books-job',
+                      params: {
+                        qboId: j.qboId,
+                        title: j.title,
+                        jobId: j.jobId ?? '',
+                        start,
+                        end,
+                        income: String(j.income),
+                        costs: String(j.cogs + j.expenses),
+                        net: String(j.net),
+                      },
+                    } as never);
+                  }}
                   style={({ pressed }) => [styles.jobRow, pressed && styles.pressed]}>
                   <View style={styles.flex}>
                     <AppText variant="bodyStrong" numberOfLines={1}>{j.title}</AppText>

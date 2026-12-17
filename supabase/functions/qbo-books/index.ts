@@ -12,6 +12,10 @@
  *   { action: 'jobs', start, end }
  *       → per-job P&L (ProfitAndLoss summarized by Customers), each column
  *         tied back to the app job through qbo_links (app_kind 'project').
+ *   { action: 'job_lines', qboId, start, end }
+ *       → every expense line (Purchase / Bill) on one QuickBooks project, with
+ *         the card or bank it was paid from: the per-expense view behind a
+ *         "Profit by job" row (2026-12-16).
  *   { action: 'untagged', start, end }
  *       → expense lines (Purchase / Bill) with no customer/project, or still on
  *         Uncategorized / Ask My Accountant, plus the spending accounts for a
@@ -366,6 +370,66 @@ export async function jobsReport(qbo: Qbo, admin: SupabaseClient, company: strin
     })
     .filter(Boolean);
   return { period: { start, end }, rows };
+}
+
+// ---------------------------------------------------------------- one job's expense lines
+
+/**
+ * Every QuickBooks expense line on one project (customer id `customerId`) in the
+ * period: Purchases (bank and card charges, card credits negative) and Bills.
+ * Read live, so a line tagged in QuickBooks shows here the next time it opens.
+ */
+export async function jobLines(qbo: Qbo, customerId: string, start: string, end: string) {
+  const [accounts, purchases, bills] = await Promise.all([
+    qbo.query('select * from Account'),
+    qbo.query(`select * from Purchase where TxnDate >= '${start}' and TxnDate <= '${end}'`),
+    qbo.query(`select * from Bill where TxnDate >= '${start}' and TxnDate <= '${end}'`),
+  ]);
+  const acct = new Map((accounts as Account[]).map((a) => [a.Id, a]));
+  const lines: {
+    type: 'Purchase' | 'Bill';
+    id: string;
+    lineId: string;
+    date: string;
+    amount: number;
+    payee: string | null;
+    memo: string | null;
+    account: string;
+    jobCost: boolean;
+    paidFrom: string | null;
+  }[] = [];
+  for (const [type, txns] of [['Purchase', purchases], ['Bill', bills]] as const) {
+    for (const t of txns) {
+      const sign = type === 'Purchase' && t.Credit === true ? -1 : 1;
+      for (const l of t.Line ?? []) {
+        const d = l.AccountBasedExpenseLineDetail;
+        if (!d || d.CustomerRef?.value !== customerId) continue;
+        const a = acct.get(d.AccountRef?.value);
+        if (!a || !SPENDING_TYPES.has(a.AccountType)) continue;
+        lines.push({
+          type,
+          id: t.Id,
+          lineId: l.Id,
+          date: t.TxnDate,
+          amount: money(sign * num(l.Amount)),
+          payee: t.EntityRef?.name ?? null,
+          memo: [...new Set([l.Description, t.PrivateNote].filter(Boolean))].join(' · ') || null,
+          account: a.FullyQualifiedName,
+          jobCost: a.AccountType === 'Cost of Goods Sold',
+          paidFrom: type === 'Purchase' ? (t.AccountRef?.name ?? null) : (t.APAccountRef?.name ?? 'Bill'),
+        });
+      }
+    }
+  }
+  lines.sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  const byAccount = new Map<string, number>();
+  for (const l of lines) byAccount.set(l.account, money((byAccount.get(l.account) ?? 0) + l.amount));
+  return {
+    period: { start, end },
+    total: money(lines.reduce((s, l) => s + l.amount, 0)),
+    accounts: [...byAccount].map(([account, total]) => ({ account, total })).sort((a, b) => b.total - a.total),
+    lines,
+  };
 }
 
 // ---------------------------------------------------------------- untagged lines
@@ -964,6 +1028,11 @@ if (import.meta.main) Deno.serve(async (req) => {
         return ok(await jobsReport(qbo, admin, company, start, end));
       case 'untagged':
         return ok(await untagged(qbo, admin, company, start, end));
+      case 'job_lines': {
+        const customerId = typeof body.qboId === 'string' && /^\d+$/.test(body.qboId) ? body.qboId : null;
+        if (!customerId) return fail(400, 'bad_request', 'qboId (the QuickBooks project id) is required.');
+        return ok(await jobLines(qbo, customerId, start, end));
+      }
       case 'assign': {
         const type = body.type === 'Bill' ? 'Bill' : body.type === 'Purchase' ? 'Purchase' : null;
         const id = typeof body.id === 'string' ? body.id : null;
@@ -996,7 +1065,7 @@ if (import.meta.main) Deno.serve(async (req) => {
         return ok(await splitPayroll(qbo, admin, company, body.dryRun === true, runIds));
       }
       default:
-        return fail(400, 'bad_request', "action must be 'overview', 'jobs', 'untagged', 'assign', 'match_app' or 'split_payroll'.");
+        return fail(400, 'bad_request', "action must be 'overview', 'jobs', 'job_lines', 'untagged', 'assign', 'match_app' or 'split_payroll'.");
     }
   } catch (e) {
     if (e instanceof QboError) return fail(e.status, 'qbo', e.message);

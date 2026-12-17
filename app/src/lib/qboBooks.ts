@@ -117,6 +117,31 @@ export const fetchBooksOverview = (start?: string, end?: string) =>
 export const fetchJobPnl = (start?: string, end?: string) =>
   call<{ rows: JobPnl[] }>({ action: 'jobs', start, end }).then((r) => (r.ok ? { ok: true as const, value: r.value.rows } : r));
 
+/** One expense line on a job's QuickBooks project (card credits are negative). */
+export type JobExpenseLine = {
+  type: 'Purchase' | 'Bill';
+  id: string;
+  lineId: string;
+  date: string;
+  amount: number;
+  payee: string | null;
+  memo: string | null;
+  account: string;
+  jobCost: boolean;
+  /** The bank or card account it was paid from. */
+  paidFrom: string | null;
+};
+export type JobLines = {
+  period: { start: string; end: string };
+  total: number;
+  accounts: { account: string; total: number }[];
+  lines: JobExpenseLine[];
+};
+
+/** Every expense line on one job, read live from QuickBooks (`qboId` = its project id). */
+export const fetchJobLines = (qboId: string, start?: string, end?: string) =>
+  call<JobLines>({ action: 'job_lines', qboId, start, end });
+
 export const fetchUntaggedLines = (start?: string, end?: string) =>
   call<{ lines: UntaggedLine[]; accounts: AccountChoice[] }>({ action: 'untagged', start, end });
 
