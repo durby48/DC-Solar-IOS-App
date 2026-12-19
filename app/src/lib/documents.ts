@@ -435,7 +435,7 @@ export interface DocumentHtmlParams {
 export function documentLinks(type: DocumentHtmlParams['type']): { label: string; url: string }[] {
   if (type !== 'invoice' && type !== 'estimate') return [];
   return [
-    ...(type === 'invoice' ? [{ label: 'Pay by card', url: COMPANY_PAYMENT_LINK }] : []),
+    ...(type === 'invoice' && COMPANY_PAYMENT_LINK ? [{ label: 'Pay by card', url: COMPANY_PAYMENT_LINK }] : []),
     { label: 'Leave us a Google review', url: COMPANY_REVIEW_LINK },
     { label: 'BBB A+ Accredited Business', url: COMPANY_BBB_LINK },
   ];
@@ -517,7 +517,7 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
   const linksBlock = links.length
     ? `
   <div class="links">
-    <div class="block-label">${params.type === 'invoice' ? 'Pay &amp; review' : 'Reviews'}</div>
+    <div class="block-label">${links.some((l) => l.label === 'Pay by card') ? 'Pay &amp; review' : 'Reviews'}</div>
     ${links
       .map(
         (l) =>
