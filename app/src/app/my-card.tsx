@@ -14,20 +14,23 @@ import {
   defaultCard,
   loadSavedCard,
   saveCard,
+  shareBrochureLink,
   shareCardFile,
   shareCardText,
   type BusinessCard,
   type ShareResult,
 } from '@/lib/businessCard';
+import { COMPANY_REVIEW_LINK } from '@/lib/company';
 import { useRole } from '@/lib/role';
 import { fetchMyLine } from '@/lib/salesHome';
 
-type QrMode = 'contact' | 'website' | 'brochure';
+type QrMode = 'contact' | 'website' | 'brochure' | 'review';
 
 const QR_HINT: Record<QrMode, string> = {
   contact: 'Have them open their camera and point it here. They tap the banner and get "Create New Contact". Works with no signal.',
   website: 'Opens dcsolarkc.com on their phone.',
   brochure: 'Opens your personal service-plan brochure, with your name and number on it.',
+  review: 'Opens the DC Solar KC Google review page so they can leave a review.',
 };
 
 /**
@@ -37,8 +40,8 @@ const QR_HINT: Record<QrMode, string> = {
  * Apple's NameDrop, set up on the iPhone itself).
  *
  *   Card      what the other person will see
- *   QR        Save contact (vCard, offline) · Website · Brochure
- *   Send      contact file (.vcf with the logo) or plain text
+ *   QR        Save contact (vCard, offline) · Website · Brochure · Google review
+ *   Send      contact file (.vcf with the logo), plain text, or the brochure link
  *   Edit      saved on this phone only
  */
 export default function MyCardScreen() {
@@ -50,7 +53,7 @@ export default function MyCardScreen() {
   const [card, setCard] = useState<BusinessCard | null>(null);
   const [draft, setDraft] = useState<BusinessCard | null>(null);
   const [mode, setMode] = useState<QrMode>('contact');
-  const [busy, setBusy] = useState<'file' | 'text' | null>(null);
+  const [busy, setBusy] = useState<'file' | 'text' | 'brochure' | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,23 +75,25 @@ export default function MyCardScreen() {
     if (!card) return '';
     if (mode === 'website') return /^https?:\/\//i.test(card.website) ? card.website : `https://${card.website || 'dcsolarkc.com'}`;
     if (mode === 'brochure') return brochure;
+    if (mode === 'review') return COMPANY_REVIEW_LINK;
     return buildVCard(card);
   }, [card, mode, brochure]);
 
   const qrSize = Math.min(width - spacing.lg * 2 - spacing.lg * 2, 280);
 
-  const report = (result: ShareResult) => {
+  const report = (result: ShareResult, what: string) => {
     if (!result.ok) setNote(result.message);
     else if (result.how === 'downloaded') setNote('Contact file downloaded — attach it to a text or email.');
-    else if (result.how === 'copied') setNote('Card copied — paste it into a text or email.');
+    else if (result.how === 'copied') setNote(`${what} copied — paste it into a text or email.`);
     else setNote(null);
   };
 
-  const send = async (kind: 'file' | 'text') => {
+  const send = async (kind: 'file' | 'text' | 'brochure') => {
     if (!card) return;
     setBusy(kind);
     setNote(null);
-    report(kind === 'file' ? await shareCardFile(card) : await shareCardText(card));
+    if (kind === 'brochure') report(await shareBrochureLink(card, brochure), 'Brochure link');
+    else report(kind === 'file' ? await shareCardFile(card) : await shareCardText(card), 'Card');
     setBusy(null);
   };
 
@@ -190,6 +195,7 @@ export default function MyCardScreen() {
           <Chip label="Save contact" icon="person-add" tone="olive" selected={mode === 'contact'} onPress={() => setMode('contact')} />
           <Chip label="Website" icon="globe" tone="olive" selected={mode === 'website'} onPress={() => setMode('website')} />
           <Chip label="Brochure" icon="document-text" tone="olive" selected={mode === 'brochure'} onPress={() => setMode('brochure')} />
+          <Chip label="Google review" icon="star" tone="olive" selected={mode === 'review'} onPress={() => setMode('review')} />
         </View>
         <View style={styles.qrTile}>
           <QrCode value={qrValue} size={qrSize} color={colors.oliveDeep} />
@@ -207,6 +213,7 @@ export default function MyCardScreen() {
         onPress={() => void send('file')}
       />
       <Button label="Send as a text" icon="chatbubble-ellipses" variant="secondary" loading={busy === 'text'} onPress={() => void send('text')} />
+      <Button label="Send brochure" icon="document-text" variant="secondary" loading={busy === 'brochure'} onPress={() => void send('brochure')} />
       {note ? (
         <AppText variant="caption" align="center" color={colors.textSecondary}>
           {note}

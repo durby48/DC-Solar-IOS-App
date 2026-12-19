@@ -247,7 +247,21 @@ export async function shareCardFile(card: BusinessCard): Promise<ShareResult> {
 
 /** Sends the card as plain text (share sheet), or copies it when there is no share sheet. */
 export async function shareCardText(card: BusinessCard): Promise<ShareResult> {
-  const message = cardAsText(card);
+  return shareMessage(cardAsText(card), 'Could not share the card.');
+}
+
+/**
+ * Sends the signed-in person's service-plan brochure link (2026-12-18, Devon:
+ * "I want to be able to send the brochure") through the same share sheet, with
+ * the same copy-to-clipboard fallback on the web.
+ */
+export async function shareBrochureLink(card: BusinessCard, url: string): Promise<ShareResult> {
+  const from = card.name.trim() ? ` from ${card.name.trim()}` : '';
+  const message = `Here's the DC Solar KC service-plan brochure${from}: ${url}`;
+  return shareMessage(message, 'Could not share the brochure.');
+}
+
+async function shareMessage(message: string, failure: string): Promise<ShareResult> {
   try {
     if (Platform.OS === 'web' && (typeof navigator === 'undefined' || !navigator.share)) {
       await Clipboard.setStringAsync(message);
@@ -260,7 +274,7 @@ export async function shareCardText(card: BusinessCard): Promise<ShareResult> {
       await Clipboard.setStringAsync(message);
       return { ok: true, how: 'copied' };
     } catch {
-      return { ok: false, message: 'Could not share the card.' };
+      return { ok: false, message: failure };
     }
   }
 }
