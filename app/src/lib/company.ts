@@ -14,11 +14,11 @@ export const COMPANY_LOCATION = 'Kansas City, MO';
  */
 /**
  * Stripe Payment Link where the customer enters the amount ("customers choose
- * what to pay"). Cards are for payments under $5,000. Null until Devon makes
- * that link: the first one used here (buy.stripe.com/6oUcN602…) was a fixed
- * $3,400 link and must never be printed. While null, invoices print no pay line.
+ * what to pay"). Cards are for payments under $5,000. Set null to stop
+ * printing the pay line. Devon gave this link 2026-12-18; the first one used
+ * here (buy.stripe.com/6oUcN602…) was a fixed $3,400 link — never print it.
  */
-export const COMPANY_PAYMENT_LINK: string | null = null;
+export const COMPANY_PAYMENT_LINK: string | null = 'https://buy.stripe.com/14AfZig1P6qE36333qaZi01';
 /** Google Business Profile "write a review" link. */
 export const COMPANY_REVIEW_LINK = 'https://g.page/r/CRjAqEac_F9lEAE/review';
 /** BBB Accredited Business profile (A+), business id 1000089123. */
