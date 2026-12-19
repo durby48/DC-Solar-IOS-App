@@ -21,6 +21,8 @@ export const COMPANY_LOCATION = 'Kansas City, MO';
 export const COMPANY_PAYMENT_LINK: string | null = 'https://buy.stripe.com/14AfZig1P6qE36333qaZi01';
 /** Google Business Profile "write a review" link. */
 export const COMPANY_REVIEW_LINK = 'https://g.page/r/CRjAqEac_F9lEAE/review';
+/** DC Solar KC Facebook page (page id 178419422029721, the one Meta lead forms use). */
+export const COMPANY_FACEBOOK_LINK = 'https://www.facebook.com/178419422029721';
 /** BBB Accredited Business profile (A+), business id 1000089123. */
 export const COMPANY_BBB_LINK =
   'https://www.bbb.org/us/mo/lees-summit/profile/solar-installation/dc-solar-kc-0714-1000089123';

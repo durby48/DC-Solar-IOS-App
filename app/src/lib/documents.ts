@@ -17,6 +17,7 @@ import { readFunctionError } from '@/lib/artwork';
 import {
   COMPANY_BBB_LINK,
   COMPANY_EMAIL,
+  COMPANY_FACEBOOK_LINK,
   COMPANY_LEGAL_NAME,
   COMPANY_LOCATION,
   COMPANY_NAME,
@@ -428,18 +429,35 @@ export interface DocumentHtmlParams {
  * "No tax applied" note.
  *
  * EXCEPTION (Devon, 2026-12-18): invoices and estimates now always end with a
- * links block — invoices: Stripe pay-by-card, Google review, BBB profile;
- * estimates: Google review and BBB. A re-rendered older invoice or estimate
- * gains it too. Contracts and lead projections are unchanged.
+ * row of clickable logo badges, the link hidden behind each (Devon: no long
+ * URLs on the page) — invoices: Stripe pay-by-card, Google review, Facebook,
+ * BBB profile; estimates: Google review and BBB. A re-rendered older invoice
+ * or estimate gains it too. Contracts and lead projections are unchanged.
  */
-export function documentLinks(type: DocumentHtmlParams['type']): { label: string; url: string }[] {
+type DocumentLinkKind = 'pay' | 'google' | 'facebook' | 'bbb';
+
+export function documentLinks(
+  type: DocumentHtmlParams['type'],
+): { kind: DocumentLinkKind; label: string; url: string }[] {
   if (type !== 'invoice' && type !== 'estimate') return [];
+  const invoice = type === 'invoice';
   return [
-    ...(type === 'invoice' && COMPANY_PAYMENT_LINK ? [{ label: 'Pay by card', url: COMPANY_PAYMENT_LINK }] : []),
-    { label: 'Leave us a Google review', url: COMPANY_REVIEW_LINK },
-    { label: 'BBB A+ Accredited Business', url: COMPANY_BBB_LINK },
+    ...(invoice && COMPANY_PAYMENT_LINK ? [{ kind: 'pay' as const, label: 'Pay online', url: COMPANY_PAYMENT_LINK }] : []),
+    { kind: 'google' as const, label: 'Review us on Google', url: COMPANY_REVIEW_LINK },
+    ...(invoice ? [{ kind: 'facebook' as const, label: 'Facebook', url: COMPANY_FACEBOOK_LINK }] : []),
+    { kind: 'bbb' as const, label: 'BBB A+ Accredited', url: COMPANY_BBB_LINK },
   ];
 }
+
+/** Small inline logos for the badges (inline SVG prints in every PDF renderer). */
+const LINK_ICONS: Record<DocumentLinkKind, string> = {
+  pay: '<svg viewBox="0 0 24 24" width="18" height="18"><rect width="24" height="24" rx="5" fill="#635BFF"/><rect x="5" y="7.5" width="14" height="9" rx="1.5" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="5" y="9.6" width="14" height="1.8" fill="#fff"/></svg>',
+  google:
+    '<svg viewBox="0 0 48 48" width="18" height="18"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>',
+  facebook:
+    '<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.4 19.5v-6.2h2.1l.3-2.4h-2.4V9.4c0-.7.2-1.2 1.2-1.2h1.3V6.1c-.2 0-1-.1-1.9-.1-1.9 0-3.2 1.2-3.2 3.3v1.8H8.7v2.4h2.1v6.2h2.6z"/></svg>',
+  bbb: '<svg viewBox="0 0 30 18" width="30" height="18"><rect width="30" height="18" rx="3" fill="#005A78"/><text x="15" y="12.8" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#fff">BBB</text></svg>',
+};
 
 export function buildDocumentHtml(params: DocumentHtmlParams): string {
   const title =
@@ -517,13 +535,15 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
   const linksBlock = links.length
     ? `
   <div class="links">
-    <div class="block-label">${links.some((l) => l.label === 'Pay by card') ? 'Pay &amp; review' : 'Reviews'}</div>
+    <div class="block-label">${links.some((l) => l.kind === 'pay') ? 'Pay &amp; review' : 'Reviews'}</div>
+    <div class="badges">
     ${links
       .map(
         (l) =>
-          `<div class="link-row"><strong>${escapeHtml(l.label)}:</strong> <a href="${escapeHtml(l.url)}">${escapeHtml(l.url)}</a></div>`,
+          `<a class="badge" href="${escapeHtml(l.url)}">${LINK_ICONS[l.kind]}<span>${escapeHtml(l.label)}</span></a>`,
       )
       .join('\n    ')}
+    </div>
   </div>
 `
     : '';
@@ -594,9 +614,13 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
   .notes { margin-top: 30px; }
   .notes p { color: #1F2A24; white-space: pre-wrap; }
   .links { margin-top: 26px; }
-  .link-row { margin-top: 4px; font-size: 12px; color: #4A5550; }
-  .link-row strong { color: #1F2A24; }
-  .link-row a { color: #1F4D36; text-decoration: underline; word-break: break-all; }
+  .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 8px;
+    border: 1px solid #E3D9C3; border-radius: 999px; background: #FFFDF7;
+    color: #1F2A24; font-size: 12px; font-weight: 700; text-decoration: none;
+  }
+  .badge svg { display: block; flex-shrink: 0; }
   .footer {
     margin-top: 48px; padding-top: 14px; border-top: 1px solid #E3D9C3;
     text-align: center; color: #4A5550; font-size: 12px; font-weight: 600;
