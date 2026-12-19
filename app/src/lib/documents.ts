@@ -15,11 +15,14 @@ import { Platform } from 'react-native';
 import { LOGO_DATA_URI } from '../assets/images/logo-base64';
 import { readFunctionError } from '@/lib/artwork';
 import {
+  COMPANY_BBB_LINK,
   COMPANY_EMAIL,
   COMPANY_LEGAL_NAME,
   COMPANY_LOCATION,
   COMPANY_NAME,
+  COMPANY_PAYMENT_LINK,
   COMPANY_PHONE,
+  COMPANY_REVIEW_LINK,
   COMPANY_WEBSITE,
 } from '@/lib/company';
 import { todayISO } from '@/lib/dates';
@@ -423,7 +426,21 @@ export interface DocumentHtmlParams {
  * emit NOTHING when absent: the output for a document written before
  * 2026-08-22 is byte-for-byte what it always was, right down to the literal
  * "No tax applied" note.
+ *
+ * EXCEPTION (Devon, 2026-12-18): invoices and estimates now always end with a
+ * links block — invoices: Stripe pay-by-card, Google review, BBB profile;
+ * estimates: Google review and BBB. A re-rendered older invoice or estimate
+ * gains it too. Contracts and lead projections are unchanged.
  */
+export function documentLinks(type: DocumentHtmlParams['type']): { label: string; url: string }[] {
+  if (type !== 'invoice' && type !== 'estimate') return [];
+  return [
+    ...(type === 'invoice' ? [{ label: 'Pay by card', url: COMPANY_PAYMENT_LINK }] : []),
+    { label: 'Leave us a Google review', url: COMPANY_REVIEW_LINK },
+    { label: 'BBB A+ Accredited Business', url: COMPANY_BBB_LINK },
+  ];
+}
+
 export function buildDocumentHtml(params: DocumentHtmlParams): string {
   const title =
     params.type === 'invoice'
@@ -496,6 +513,21 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
     .filter(Boolean)
     .join('\n');
 
+  const links = documentLinks(params.type);
+  const linksBlock = links.length
+    ? `
+  <div class="links">
+    <div class="block-label">${params.type === 'invoice' ? 'Pay &amp; review' : 'Reviews'}</div>
+    ${links
+      .map(
+        (l) =>
+          `<div class="link-row"><strong>${escapeHtml(l.label)}:</strong> <a href="${escapeHtml(l.url)}">${escapeHtml(l.url)}</a></div>`,
+      )
+      .join('\n    ')}
+  </div>
+`
+    : '';
+
   const jobRef = [
     params.jobNumber ? escapeHtml(params.jobNumber) : '',
     params.jobName ? escapeHtml(params.jobName) : '',
@@ -561,6 +593,10 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
   .tax-note { color: #4A5550; font-size: 11px; text-align: right; margin-top: 6px; }
   .notes { margin-top: 30px; }
   .notes p { color: #1F2A24; white-space: pre-wrap; }
+  .links { margin-top: 26px; }
+  .link-row { margin-top: 4px; font-size: 12px; color: #4A5550; }
+  .link-row strong { color: #1F2A24; }
+  .link-row a { color: #1F4D36; text-decoration: underline; word-break: break-all; }
   .footer {
     margin-top: 48px; padding-top: 14px; border-top: 1px solid #E3D9C3;
     text-align: center; color: #4A5550; font-size: 12px; font-weight: 600;
@@ -625,7 +661,7 @@ export function buildDocumentHtml(params: DocumentHtmlParams): string {
   ${taxNote}
 
   ${params.notes ? `<div class="notes"><div class="block-label">Notes / terms</div><p>${escapeHtml(params.notes)}</p></div>` : ''}
-
+${linksBlock}
   <div class="footer">${COMPANY_NAME} · ${COMPANY_WEBSITE} · ${COMPANY_PHONE}</div>
 </body>
 </html>`;
