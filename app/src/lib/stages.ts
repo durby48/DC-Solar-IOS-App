@@ -36,12 +36,27 @@ export const SERVICE_STAGES: readonly Stage[] = ['Service Call', 'Complete'];
 export const PROJECT_STAGES: readonly Stage[] = STAGES.filter((s) => s !== 'Service Call');
 
 /**
+ * Job types that are repair service calls (Devon, 2026-12-18: a micro-inverter
+ * swap booked as an 'Other' job belongs in 'Service Call'). They may use every
+ * stage, 'Service Call' included. They are NOT service visits: no plan card,
+ * no "Visit done" charge, no lead status sync — those stay Cleaning/Inspection.
+ */
+export const REPAIR_JOB_TYPES = ['Other'] as const;
+
+export function isRepairJob(job: { job_type?: string | null } | null | undefined): boolean {
+  return (REPAIR_JOB_TYPES as readonly string[]).includes(job?.job_type ?? '');
+}
+
+/**
  * The stages a picker or the board's ‹ › arrows may move this job between.
- * A project can never land in 'Service Call' and a service visit only ever
- * moves between 'Service Call' and 'Complete'.
+ * An install/R&R project can never land in 'Service Call', a service visit
+ * only ever moves between 'Service Call' and 'Complete', and a repair job
+ * ('Other') may use any stage.
  */
 export function stagesForJob(job: { job_type?: string | null } | null | undefined): readonly Stage[] {
-  return isServiceJob(job) ? SERVICE_STAGES : PROJECT_STAGES;
+  if (isServiceJob(job)) return SERVICE_STAGES;
+  if (isRepairJob(job)) return STAGES;
+  return PROJECT_STAGES;
 }
 
 export function isStage(value: unknown): value is Stage {
