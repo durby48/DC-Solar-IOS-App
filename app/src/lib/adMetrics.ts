@@ -396,8 +396,14 @@ export function summarizeMarketing(data: MarketingData, platforms: AdPlatform[] 
   const want = (p: AdPlatform) => !platforms || platforms.includes(p);
   const rows = data.rows.filter((r) => want(r.platform));
   const covered = new Set(data.rows.map((r) => `${r.platform}|${r.day}`));
+  // A platform whose API or script is connected reports its real daily spend;
+  // its bank charges are payments for that same spend (often days later), so
+  // they never count on top (2026-12-22, Google Ads script connected).
+  const connected = new Set(
+    data.connections.filter((c) => c.status === 'ok' && (c.method === 'api' || c.method === 'script')).map((c) => c.platform),
+  );
   const bank = data.bankCharges.filter((b) => want(b.platform));
-  const bankUsed = bank.filter((b) => !covered.has(`${b.platform}|${b.day}`));
+  const bankUsed = bank.filter((b) => !connected.has(b.platform) && !covered.has(`${b.platform}|${b.day}`));
   const bankChargesCovered = bank.length - bankUsed.length;
 
   const paidChannels = new Set(
