@@ -231,7 +231,18 @@ export default function SalesScreen() {
             emptyBody="Photos dropped into the Marketing folder in Dropbox appear here after the next sync."
           />
         ) : segment === 'marketing' ? (
-          <MarketingPanel refreshKey={refreshKey} />
+          <>
+            {/* Paid ads live on their own screen (2026-12-22). */}
+            <Pressable
+              onPress={() => router.push('/marketing' as never)}
+              accessibilityRole="link"
+              style={({ pressed }) => [styles.adsLink, pressed && { opacity: 0.6 }]}>
+              <Ionicons name="megaphone" size={16} color={colors.olive} />
+              <Text style={styles.adsLinkText}>Open marketing dashboard (ad spend, cost per lead)</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.olive} />
+            </Pressable>
+            <MarketingPanel refreshKey={refreshKey} />
+          </>
         ) : (
           <>
           <Text style={styles.subtitle}>
@@ -338,6 +349,14 @@ function statusTone(status: string) {
 }
 
 const styles = StyleSheet.create({
+  adsLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  adsLinkText: { flex: 1, color: colors.olive, fontSize: 14, fontWeight: '600' },
   safe: { flex: 1, backgroundColor: colors.surfaceAlt },
   pipelineLink: {
     paddingVertical: spacing.xs,

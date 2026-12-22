@@ -53,19 +53,24 @@ const ALLOWED = [
   '/solar',
 ];
 
-function allowed(pathname: string): boolean {
+/** Extra paths only a sales MANAGER may open (2026-12-22: the marketing dashboard). */
+const MANAGER_ALLOWED = ['/marketing'];
+
+function allowed(pathname: string, isManager: boolean): boolean {
   // Home is `/` exactly — a prefix match on "/" would allow everything.
   if (pathname === '/') return true;
-  return ALLOWED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const list = isManager ? [...ALLOWED, ...MANAGER_ALLOWED] : ALLOWED;
+  return list.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 export function useSalesConfinement(): void {
   const pathname = usePathname();
   const gate = useRoleGate();
   const isSales = gate.phase === 'ready' && gate.role?.isSales === true;
+  const isManager = gate.role?.isSalesManager === true;
 
   useEffect(() => {
-    if (!isSales || allowed(pathname)) return;
+    if (!isSales || allowed(pathname, isManager)) return;
     router.replace('/workspace' as never);
-  }, [isSales, pathname]);
+  }, [isSales, isManager, pathname]);
 }

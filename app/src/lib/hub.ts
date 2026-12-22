@@ -129,6 +129,9 @@ export const HUB_ITEMS: readonly HubItem[] = [
   { key: 'solar', title: 'Solar proposals', icon: 'sunny', href: '/solar' as never, hub: 'crm', tone: 5, gate: 'admin', subtitle: 'Design and price a system' },
   { key: 'lead-map', title: 'Lead map', icon: 'map', href: '/lead-map' as never, hub: 'crm', tone: 1, gate: 'admin', subtitle: 'Every lead and customer, pinned' },
   { key: 'sales', title: 'Sales', icon: 'trending-up', href: '/sales', hub: 'crm', tone: 5, gate: 'admin', subtitle: 'Pipeline money and marketing' },
+  // Paid marketing dashboard (2026-12-22): ad spend, impressions, CPM, cost per lead.
+  // Sales managers reach it from their Settings (lib/salesConfinement.ts allows it for them).
+  { key: 'marketing', title: 'Marketing', icon: 'megaphone', href: '/marketing' as never, hub: 'crm', tone: 3, gate: 'admin', subtitle: 'Ad spend, impressions, cost per lead' },
   { key: 'email', title: 'Email', icon: 'mail', href: '/inbox', hub: 'crm', tone: 3, gate: 'admin', subtitle: 'The business mailbox' },
   // href cast until the dev server regenerates typed routes for /phone.
   { key: 'phone', title: 'Phone', icon: 'call', href: '/phone' as never, hub: 'crm', tone: 7, gate: 'admin', badge: 'unread', subtitle: 'Texts, calls, contacts' },

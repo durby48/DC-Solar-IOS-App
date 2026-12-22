@@ -89,6 +89,10 @@ function SalesSettings() {
           {me?.isSalesManager ? (
             <ListRow icon="people" title="Assign leads" subtitle="Filter leads and hand them out to the team" onPress={() => go('/assign-leads')} divider />
           ) : null}
+          {/* Marketing dashboard (2026-12-22): ad spend and cost per lead, managers only. */}
+          {me?.isSalesManager ? (
+            <ListRow icon="megaphone" title="Marketing" subtitle="Ad spend, impressions, cost per lead" onPress={() => go('/marketing')} divider />
+          ) : null}
           {/* Hail after-care (2026-10-09): storms that hit your leads / customers. */}
           <ListRow icon="thunderstorm" title="Storm reports" subtitle="Hail that hit your leads and customers" onPress={() => go('/storm-reports')} divider />
           <ListRow icon="qr-code" title="My business card" subtitle="QR code and contact file to share" onPress={() => go('/my-card')} divider />

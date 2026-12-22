@@ -198,6 +198,8 @@ export default function RootLayout() {
             <Stack.Screen name="plans" options={{ title: 'Plans & prices' }} />
             <Stack.Screen name="saved-texts" options={{ title: 'Saved texts' }} />
             <Stack.Screen name="my-card" options={{ title: 'My business card' }} />
+            {/* Paid marketing dashboard (2026-12-22) — admins + sales managers; the screen checks. */}
+            <Stack.Screen name="marketing" options={{ title: 'Marketing' }} />
             <Stack.Screen name="do-not-disturb" options={{ title: 'Do not disturb' }} />
             <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
             {/* Every push this person was sent (2026-11-08). */}
