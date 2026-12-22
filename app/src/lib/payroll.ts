@@ -237,6 +237,12 @@ export interface RosterPerson {
    * owners: 80, Devon 2026-12-22). Null = hourly, paid for logged hours.
    */
   salaryPeriodHours: number | null;
+  /**
+   * First day this person is no longer on payroll (employees.off_payroll_on,
+   * Devon 2026-12-22). The forecast projects no hours on or after it; hours
+   * they actually logged before it still count. Null = on payroll.
+   */
+  offPayrollOn: string | null;
 }
 
 export interface HoursData {
@@ -271,7 +277,7 @@ export async function fetchHoursData(): Promise<HoursData | null> {
         .eq('company', COMPANY),
       supabase
         .from('employees')
-        .select('email, display_name, pay_rate, salary_period_hours')
+        .select('email, display_name, pay_rate, salary_period_hours, off_payroll_on')
         .eq('is_test', false),
       supabase.from('jobs').select('id, job_number, name').eq('company', COMPANY),
     ]);
@@ -285,6 +291,7 @@ export async function fetchHoursData(): Promise<HoursData | null> {
       display_name: string | null;
       pay_rate: unknown;
       salary_period_hours: unknown;
+      off_payroll_on: string | null;
     }[]) {
       const email = row.email?.toLowerCase();
       if (!email) continue;
@@ -296,6 +303,7 @@ export async function fetchHoursData(): Promise<HoursData | null> {
         name: row.display_name ?? email,
         rate: row.pay_rate != null && num(row.pay_rate) > 0 ? num(row.pay_rate) : null,
         salaryPeriodHours: salary > 0 ? salary : null,
+        offPayrollOn: row.off_payroll_on ?? null,
       });
     }
 
@@ -707,7 +715,10 @@ export function forecastPayroll(
     if (a.rate == null && rate != null) a.rate = rate;
     return a;
   };
-  for (const r of roster.values()) if (r.salaryPeriodHours) get(r.email, r.name, r.rate);
+  // Salaried people still on payroll appear even with nothing logged yet.
+  for (const r of roster.values()) {
+    if (r.salaryPeriodHours && !(r.offPayrollOn && r.offPayrollOn <= period.start)) get(r.email, r.name, r.rate);
+  }
 
   for (const e of data.entries) {
     const r = roster.get(e.personKey);
@@ -726,7 +737,9 @@ export function forecastPayroll(
   const accruedTax: { gross: number; ytdBefore: number }[] = [];
   const projectedTax: { gross: number; ytdBefore: number }[] = [];
   for (const [key, a] of acc) {
-    const salary = roster.get(key)?.salaryPeriodHours ?? null;
+    const offOn = roster.get(key)?.offPayrollOn ?? null;
+    // Gone before this period started: nothing is projected (logged hours still count below).
+    const salary = offOn && offOn <= period.start ? null : (roster.get(key)?.salaryPeriodHours ?? null);
     let accruedHours: number;
     let projectedHours: number;
     let accruedGross: number;
@@ -744,7 +757,9 @@ export function forecastPayroll(
     } else {
       pacePerDay = paceWorkDays > 0 ? a.paceHours / paceWorkDays : 0;
       const rate = a.rate ?? (a.logged > 0 ? a.loggedPay / a.logged : 0);
-      const ahead = pacePerDay * workDaysLeft;
+      // No pace after someone leaves payroll: only the work days left before that date.
+      const daysLeft = offOn ? workDays.filter((d) => d > asOf && d < offOn).length : workDaysLeft;
+      const ahead = pacePerDay * daysLeft;
       accruedHours = a.logged;
       projectedHours = a.logged + ahead;
       accruedGross = a.loggedPay;
