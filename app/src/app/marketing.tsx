@@ -30,6 +30,7 @@ import {
   saveManualAdRow,
   summarizeMarketing,
   type AdPlatform,
+  type DayPoint,
   type MarketingData,
   type MetricTotals,
 } from '@/lib/adMetrics';
@@ -144,6 +145,25 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/**
+ * Platform colours (Devon, 2026-12-22): Meta green, Google gold, everything
+ * else sage. FILL is for bars and stripes; TEXT is the readable twin (gold as
+ * text is accentBrass, per the theme's contrast rules).
+ */
+const PLATFORM_FILL: Partial<Record<AdPlatform, string>> = { meta: colors.olive, google_ads: colors.gold };
+const PLATFORM_TEXT: Partial<Record<AdPlatform, string>> = { meta: colors.olive, google_ads: colors.accentBrass };
+const fillOf = (p: AdPlatform) => PLATFORM_FILL[p] ?? colors.sage;
+const textOf = (p: AdPlatform) => PLATFORM_TEXT[p] ?? colors.sageDeep;
+/** Stack order bottom → top. */
+const STACK_ORDER: AdPlatform[] = ['meta', 'google_ads', 'linkedin', 'tiktok', 'nextdoor', 'yelp', 'other'];
+
+/** Leads shown next to cost per lead: CRM leads, else the ads' own count (what CPL used). */
+function leadsValue(t: MetricTotals): string {
+  if (t.crmLeads > 0) return count(t.crmLeads);
+  if (t.platformLeads > 0) return `${count(t.platformLeads)} (ad)`;
+  return '0';
+}
+
 function metricStats(t: MetricTotals) {
   return (
     <View style={styles.statWrap}>
@@ -152,7 +172,7 @@ function metricStats(t: MetricTotals) {
       <Stat label="CPM" value={money(t.cpm)} />
       <Stat label="Clicks" value={count(t.clicks)} />
       <Stat label="CTR" value={pct(t.ctr)} />
-      <Stat label="Leads" value={count(t.crmLeads)} />
+      <Stat label="Leads" value={leadsValue(t)} />
       <Stat label="Cost / lead" value={money(t.cpl)} />
     </View>
   );
@@ -235,14 +255,24 @@ export default function MarketingScreen() {
 
   // Chart: daily bars, weekly once the window is longer than ~2 months.
   const chart = useMemo(() => {
-    if (!summary) return { points: [] as { key: string; label: string; spend: number; impressions: number; clicks: number; leads: number }[], weekly: false };
+    type Point = { key: string; label: string; spend: number; impressions: number; clicks: number; leads: number; byPlatform: DayPoint['byPlatform'] };
+    if (!summary) return { points: [] as Point[], weekly: false };
     const days = summary.daily;
     if (days.length <= 62) {
-      return { points: days.map((d) => ({ key: d.day, label: shortDay(d.day), ...d })), weekly: false };
+      return { points: days.map((d): Point => ({ key: d.day, label: shortDay(d.day), ...d })), weekly: false };
     }
-    const points: { key: string; label: string; spend: number; impressions: number; clicks: number; leads: number }[] = [];
+    const points: Point[] = [];
     for (let i = 0; i < days.length; i += 7) {
       const wk = days.slice(i, i + 7);
+      const byPlatform: DayPoint['byPlatform'] = {};
+      for (const d of wk) {
+        for (const [pl, v] of Object.entries(d.byPlatform) as [AdPlatform, { spend: number; impressions: number }][]) {
+          const cur = byPlatform[pl] ?? { spend: 0, impressions: 0 };
+          cur.spend += v.spend;
+          cur.impressions += v.impressions;
+          byPlatform[pl] = cur;
+        }
+      }
       points.push({
         key: wk[0].day,
         label: `Week of ${shortDay(wk[0].day)}`,
@@ -250,6 +280,7 @@ export default function MarketingScreen() {
         impressions: wk.reduce((s, d) => s + d.impressions, 0),
         clicks: wk.reduce((s, d) => s + d.clicks, 0),
         leads: wk.reduce((s, d) => s + d.leads, 0),
+        byPlatform,
       });
     }
     return { points, weekly: true };
@@ -257,6 +288,8 @@ export default function MarketingScreen() {
   const maxSpend = Math.max(1, ...chart.points.map((p) => p.spend));
   const maxImpr = Math.max(1, ...chart.points.map((p) => p.impressions));
   const picked = chart.points.find((p) => p.key === pickedDay) ?? null;
+  // Platforms that appear in the chart, for the legend (stack order).
+  const chartPlatforms = STACK_ORDER.filter((pl) => chart.points.some((p) => (p.byPlatform[pl]?.spend ?? 0) > 0 || (p.byPlatform[pl]?.impressions ?? 0) > 0));
 
   const manualRows = useMemo(
     () => (data?.rows ?? []).filter((r) => r.source === 'manual' || r.source === 'csv').sort((a, b) => b.day.localeCompare(a.day)),
@@ -401,30 +434,56 @@ export default function MarketingScreen() {
         {chart.points.length > 0 ? (
           <Card style={styles.gap}>
             <SectionHeader title={chart.weekly ? 'Spend by week' : 'Spend by day'} icon="bar-chart" accent={hubColors.crm.fg} />
-            <View style={styles.chart}>
-              {chart.points.map((p) => {
-                const h = (p.spend / maxSpend) * 100;
-                const dot = (p.impressions / maxImpr) * 100;
-                const on = p.key === pickedDay;
-                return (
-                  <AnimatedPressable
-                    key={p.key}
-                    onPress={() => setPickedDay(on ? null : p.key)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${p.label}: ${money(p.spend)} spend, ${count(p.impressions)} impressions`}
-                    style={styles.barSlot}>
-                    {p.impressions > 0 ? <View style={[styles.imprDot, { bottom: `${dot}%` }]} /> : null}
-                    <View style={[styles.bar, { height: `${Math.max(p.spend > 0 ? 3 : 0, h)}%` }, on && styles.barOn]} />
-                  </AnimatedPressable>
-                );
-              })}
-            </View>
+            {(['spend', 'impressions'] as const).map((metric) => {
+              const max = metric === 'spend' ? maxSpend : maxImpr;
+              return (
+                <View key={metric} style={styles.chartBlock}>
+                  <View style={styles.chartHead}>
+                    <AppText variant="caption" color={colors.textSecondary}>
+                      {metric === 'spend' ? 'Spend' : 'Impressions'}
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted}>
+                      {metric === 'spend' ? `top ${money(max, 0)}` : `top ${count(max)}`}
+                    </AppText>
+                  </View>
+                  <View style={[styles.chart, metric === 'impressions' && styles.chartShort]}>
+                    {chart.points.map((p) => {
+                      const on = p.key === pickedDay;
+                      const total = metric === 'spend' ? p.spend : p.impressions;
+                      return (
+                        <AnimatedPressable
+                          key={p.key}
+                          onPress={() => setPickedDay(on ? null : p.key)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${p.label}: ${money(p.spend)} spend, ${count(p.impressions)} impressions`}
+                          style={[styles.barSlot, on && styles.barSlotOn]}>
+                          {total > 0 ? (
+                            <View style={[styles.barStack, { height: `${Math.max(3, (total / max) * 100)}%` }]}>
+                              {[...STACK_ORDER].reverse().map((pl) => {
+                                const v = p.byPlatform[pl]?.[metric] ?? 0;
+                                return v > 0 ? <View key={pl} style={{ flex: v, backgroundColor: fillOf(pl) }} /> : null;
+                              })}
+                            </View>
+                          ) : null}
+                        </AnimatedPressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })}
             <View style={styles.legendRow}>
-              <View style={[styles.legendSwatch, { backgroundColor: colors.olive }]} />
-              <AppText variant="caption" color={colors.textMuted}>Spend</AppText>
-              <View style={[styles.legendDot, { backgroundColor: colors.gold }]} />
-              <AppText variant="caption" color={colors.textMuted}>Impressions (scaled)</AppText>
-              <AppText variant="caption" color={colors.textMuted} style={styles.flexEnd}>Tap a bar</AppText>
+              {chartPlatforms.map((pl) => (
+                <View key={pl} style={styles.legendItem}>
+                  <View style={[styles.legendSwatch, { backgroundColor: fillOf(pl) }]} />
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {PLATFORM_LABEL[pl].replace(' (Facebook + Instagram)', '')}
+                  </AppText>
+                </View>
+              ))}
+              <AppText variant="caption" color={colors.textMuted} style={styles.flexEnd}>
+                {chart.weekly ? 'Tap a week' : 'Tap a day'}
+              </AppText>
             </View>
             {picked ? (
               <View style={styles.box}>
@@ -432,6 +491,11 @@ export default function MarketingScreen() {
                 <AppText variant="caption" color={colors.textSecondary}>
                   {`Spend ${money(picked.spend)} · ${count(picked.impressions)} impressions · ${count(picked.clicks)} clicks · ${count(picked.leads)} leads`}
                 </AppText>
+                {STACK_ORDER.filter((pl) => picked.byPlatform[pl]).map((pl) => (
+                  <AppText key={pl} variant="caption" color={textOf(pl)}>
+                    {`${PLATFORM_LABEL[pl].replace(' (Facebook + Instagram)', '')}: ${money(picked.byPlatform[pl]?.spend ?? 0)} · ${count(picked.byPlatform[pl]?.impressions ?? 0)} impressions`}
+                  </AppText>
+                ))}
               </View>
             ) : null}
           </Card>
@@ -444,9 +508,9 @@ export default function MarketingScreen() {
             {summary.byPlatform.map((p) => {
               const open = openPlatforms.has(p.platform);
               return (
-                <View key={p.platform} style={styles.box}>
+                <View key={p.platform} style={[styles.box, styles.platformEdge, { borderLeftColor: fillOf(p.platform) }]}>
                   <AnimatedPressable onPress={() => togglePlatform(p.platform)} accessibilityRole="button" style={styles.rowHead}>
-                    <AppText variant="bodyStrong" style={styles.flex}>
+                    <AppText variant="bodyStrong" color={textOf(p.platform)} style={styles.flex}>
                       {PLATFORM_LABEL[p.platform]}
                     </AppText>
                     {p.placements.length > 1 || p.placements[0]?.placement ? (
@@ -481,12 +545,15 @@ export default function MarketingScreen() {
           <Card style={styles.gap}>
             <SectionHeader title="By campaign" icon="flag" accent={hubColors.crm.fg} />
             {summary.byCampaign.map((c) => (
-              <View key={`${c.platform}|${c.campaignId}|${c.name}`} style={styles.box}>
+              <View key={`${c.platform}|${c.campaignId}|${c.name}`} style={[styles.box, styles.platformEdge, { borderLeftColor: fillOf(c.platform) }]}>
                 <AppText variant="bodyStrong" numberOfLines={2}>
                   {c.name}
                 </AppText>
                 <AppText variant="caption" color={colors.textMuted}>
-                  {`${PLATFORM_LABEL[c.platform]} · ${shortDay(c.firstDay)} – ${shortDay(c.lastDay)}`}
+                  <AppText variant="caption" color={textOf(c.platform)} style={styles.platformTag}>
+                    {PLATFORM_LABEL[c.platform].replace(' (Facebook + Instagram)', '')}
+                  </AppText>
+                  {` · ${shortDay(c.firstDay)} – ${shortDay(c.lastDay)}`}
                 </AppText>
                 <View style={styles.statWrap}>
                   <Stat label="Spend" value={money(c.spend)} />
@@ -728,21 +795,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
-  bar: { width: '100%', backgroundColor: colors.olive, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  barOn: { backgroundColor: colors.gold },
-  imprDot: {
-    position: 'absolute',
-    alignSelf: 'center',
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.gold,
-    zIndex: 1,
-  },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  chartShort: { height: 70 },
+  chartBlock: { gap: 2, marginTop: spacing.xs },
+  chartHead: { flexDirection: 'row', justifyContent: 'space-between' },
+  barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end', borderRadius: 3 },
+  barSlotOn: { backgroundColor: colors.oliveTint },
+  barStack: { width: '100%', borderTopLeftRadius: 3, borderTopRightRadius: 3, overflow: 'hidden' },
+  legendRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendSwatch: { width: 10, height: 10, borderRadius: 2 },
-  legendDot: { width: 6, height: 6, borderRadius: 3, marginLeft: spacing.sm },
+  platformEdge: { borderLeftWidth: 4 },
+  platformTag: { fontWeight: '700' },
   field: { flex: 1, gap: 4 },
   fieldRow: { flexDirection: 'row', gap: spacing.sm },
   input: {

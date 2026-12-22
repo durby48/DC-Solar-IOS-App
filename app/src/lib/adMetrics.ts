@@ -361,6 +361,15 @@ export interface DayPoint {
   impressions: number;
   clicks: number;
   leads: number;
+  /** The same day split by platform (stacked bars). */
+  byPlatform: Partial<Record<AdPlatform, { spend: number; impressions: number }>>;
+}
+
+function addToDay(dp: DayPoint, platform: AdPlatform, spend: number, impressions: number) {
+  const cur = dp.byPlatform[platform] ?? { spend: 0, impressions: 0 };
+  cur.spend += spend;
+  cur.impressions += impressions;
+  dp.byPlatform[platform] = cur;
 }
 
 export interface ChannelLeads {
@@ -414,7 +423,7 @@ export function summarizeMarketing(data: MarketingData, platforms: AdPlatform[] 
   const totals = zero();
   const plat = new Map<AdPlatform, ReturnType<typeof zero> & { placements: Map<string, ReturnType<typeof zero>> }>();
   const camp = new Map<string, ReturnType<typeof zero> & { platform: AdPlatform; campaignId: string; name: string; firstDay: string; lastDay: string }>();
-  const daily = new Map<string, DayPoint>(daysBetween(data.from, data.to).map((d) => [d, { day: d, spend: 0, impressions: 0, clicks: 0, leads: 0 }]));
+  const daily = new Map<string, DayPoint>(daysBetween(data.from, data.to).map((d) => [d, { day: d, spend: 0, impressions: 0, clicks: 0, leads: 0, byPlatform: {} } as DayPoint]));
 
   const add = (t: ReturnType<typeof zero>, r: { spend: number; impressions: number; reach: number; clicks: number; linkClicks: number; platformLeads: number; bankOnly: number }) => {
     t.spend += r.spend;
@@ -461,6 +470,7 @@ export function summarizeMarketing(data: MarketingData, platforms: AdPlatform[] 
       dp.spend += r.spend;
       dp.impressions += r.impressions;
       dp.clicks += r.clicks;
+      addToDay(dp, r.platform, r.spend, r.impressions);
     }
   }
   for (const b of bankUsed) {
@@ -472,7 +482,10 @@ export function summarizeMarketing(data: MarketingData, platforms: AdPlatform[] 
     add(pl, v);
     pb.placements.set('bank', pl);
     const dp = daily.get(b.day);
-    if (dp) dp.spend += b.amount;
+    if (dp) {
+      dp.spend += b.amount;
+      addToDay(dp, b.platform, b.amount, 0);
+    }
   }
 
   // CRM leads: to the total, their platform, and (by utm_campaign name) their campaign.
