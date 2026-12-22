@@ -226,11 +226,26 @@ export interface OpenShift {
   note: string | null;
 }
 
+/** One person on the payroll roster (employees table), for the forecast. */
+export interface RosterPerson {
+  /** Lowercased login email — the same key as RawHourEntry.personKey. */
+  email: string;
+  name: string;
+  rate: number | null;
+  /**
+   * Hours Gusto pays every two-week period whatever is logged (salaried
+   * owners: 80, Devon 2026-12-22). Null = hourly, paid for logged hours.
+   */
+  salaryPeriodHours: number | null;
+}
+
 export interface HoursData {
   entries: RawHourEntry[];
   openShifts: OpenShift[];
   /** job id → DC-26### (or name) label. */
   jobLabels: Map<string, string>;
+  /** Everyone with an employees row (not test accounts). */
+  roster: RosterPerson[];
 }
 
 function num(v: unknown): number {
@@ -254,22 +269,34 @@ export async function fetchHoursData(): Promise<HoursData | null> {
         .from('time_entries')
         .select('id, employee, clock_in, clock_out, job_id, note')
         .eq('company', COMPANY),
-      supabase.from('employees').select('email, display_name, pay_rate').eq('is_test', false),
+      supabase
+        .from('employees')
+        .select('email, display_name, pay_rate, salary_period_hours')
+        .eq('is_test', false),
       supabase.from('jobs').select('id, job_number, name').eq('company', COMPANY),
     ]);
     if (hoursRes.error || timeRes.error || employeesRes.error || jobsRes.error) return null;
 
     const nameByEmail = new Map<string, string>();
     const rateByEmail = new Map<string, number>();
+    const roster: RosterPerson[] = [];
     for (const row of (employeesRes.data ?? []) as {
       email: string | null;
       display_name: string | null;
       pay_rate: unknown;
+      salary_period_hours: unknown;
     }[]) {
       const email = row.email?.toLowerCase();
       if (!email) continue;
       if (row.display_name) nameByEmail.set(email, row.display_name);
       if (row.pay_rate != null) rateByEmail.set(email, num(row.pay_rate));
+      const salary = num(row.salary_period_hours);
+      roster.push({
+        email,
+        name: row.display_name ?? email,
+        rate: row.pay_rate != null && num(row.pay_rate) > 0 ? num(row.pay_rate) : null,
+        salaryPeriodHours: salary > 0 ? salary : null,
+      });
     }
 
     const jobLabels = new Map<string, string>();
@@ -358,7 +385,7 @@ export async function fetchHoursData(): Promise<HoursData | null> {
       });
     }
 
-    return { entries, openShifts, jobLabels };
+    return { entries, openShifts, jobLabels, roster };
   } catch {
     return null;
   }
@@ -536,38 +563,236 @@ export interface PayrollTaxEstimate {
   totalCost: number;
 }
 
-/** Forecast the company's payroll taxes for one period from logged hours. */
-export function estimateEmployerTaxes(data: HoursData, period: PayrollPeriod): PayrollTaxEstimate {
+// ---------------------------------------------------------------------------
+// Payroll forecast (2026-12-22, Devon): what is accrued so far and what the
+// whole period will cost. Before this the Hours tab showed logged hours ×
+// rate only, so early in a period the owners' salaries and the rest of the
+// crew's period were missing from the estimate.
+// ---------------------------------------------------------------------------
+
+/** Fixed-date days the crew is off (MM-DD). The crew otherwise works Monday–Saturday. */
+const CREW_HOLIDAYS = ['01-01', '07-04', '12-25'];
+/** How many finished periods set each hourly person's pace. */
+const PACE_PERIODS = 3;
+
+function dayOfWeek(iso: string): number {
+  return new Date(dayMs(iso)).getUTCDay();
+}
+
+function daysBetween(start: string, end: string): string[] {
+  const out: string[] = [];
+  for (let ms = dayMs(start); ms <= dayMs(end); ms += DAY_MS) out.push(isoFromMs(ms));
+  return out;
+}
+
+/** A day the hourly crew normally works: Monday–Saturday, not a fixed holiday. */
+function isCrewWorkDay(iso: string): boolean {
+  return dayOfWeek(iso) !== 0 && !CREW_HOLIDAYS.includes(iso.slice(5));
+}
+
+/** A salaried day: Monday–Friday (80 h = ten 8-hour weekdays). */
+function isSalaryDay(iso: string): boolean {
+  const d = dayOfWeek(iso);
+  return d >= 1 && d <= 5;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Employer taxes on each person's wages for one run. The unemployment wage
+ * bases count wages already paid in the same calendar year — the year of the
+ * PAYDAY, as Gusto files it, so a late-December period paid in January starts
+ * the bases over.
+ */
+function employerTaxesOn(people: { gross: number; ytdBefore: number }[]): PayrollTaxEstimate {
   const t = EMPLOYER_TAX_2026;
-  const year = period.end.slice(0, 4);
-  const ytdBefore = new Map<string, number>();
-  const inPeriod = new Map<string, number>();
-  for (const e of data.entries) {
-    if (!e.date.startsWith(year) || e.rate == null || e.rate <= 0) continue;
-    const pay = e.hours * e.rate;
-    if (period.start && e.date < period.start) ytdBefore.set(e.name, (ytdBefore.get(e.name) ?? 0) + pay);
-    else if (e.date <= period.end && (!period.start || e.date >= period.start)) inPeriod.set(e.name, (inPeriod.get(e.name) ?? 0) + pay);
-  }
   let gross = 0;
   let futaWages = 0;
   let moWages = 0;
-  for (const [name, pay] of inPeriod) {
-    const before = ytdBefore.get(name) ?? 0;
-    gross += pay;
-    futaWages += Math.max(0, Math.min(pay, t.futaWageBase - before));
-    moWages += Math.max(0, Math.min(pay, t.moUiWageBase - before));
+  for (const p of people) {
+    if (!(p.gross > 0)) continue;
+    gross += p.gross;
+    futaWages += Math.max(0, Math.min(p.gross, t.futaWageBase - p.ytdBefore));
+    moWages += Math.max(0, Math.min(p.gross, t.moUiWageBase - p.ytdBefore));
   }
-  const round = (n: number) => Math.round(n * 100) / 100;
-  const ssMedicare = round(gross * t.ssMedicare);
-  const futa = round(futaWages * t.futaRate);
-  const moUi = round(moWages * t.moUiRate);
-  const employerTaxes = round(ssMedicare + futa + moUi);
-  return { gross: round(gross), ssMedicare, futa, moUi, employerTaxes, totalCost: round(gross + employerTaxes) };
+  const ssMedicare = round2(gross * t.ssMedicare);
+  const futa = round2(futaWages * t.futaRate);
+  const moUi = round2(moWages * t.moUiRate);
+  const employerTaxes = round2(ssMedicare + futa + moUi);
+  return { gross: round2(gross), ssMedicare, futa, moUi, employerTaxes, totalCost: round2(gross + employerTaxes) };
+}
+
+export interface ForecastPerson {
+  key: string;
+  name: string;
+  rate: number | null;
+  /** Paid a fixed number of hours a period (employees.salary_period_hours). */
+  salaried: boolean;
+  /** Hours logged inside the period so far. */
+  loggedHours: number;
+  /** Paid hours earned through today (salaried: by weekdays gone). */
+  accruedHours: number;
+  /** Paid hours expected for the whole period. */
+  projectedHours: number;
+  accruedGross: number;
+  projectedGross: number;
+  /** Hourly only: hours per crew work day over the last finished periods. */
+  pacePerDay: number | null;
+}
+
+export interface PayrollForecast {
+  period: PayrollPeriod;
+  /** The last day counted as worked (today, or the period end once it closed). */
+  asOf: string;
+  finished: boolean;
+  /** Crew work days (Mon–Sat, no holidays) still ahead in the period. */
+  workDaysLeft: number;
+  workDaysTotal: number;
+  people: ForecastPerson[];
+  /** Wages earned through today + their employer taxes. */
+  accrued: PayrollTaxEstimate;
+  /** The whole period: salaries in full + hourly logged + hourly pace for the days left. */
+  projected: PayrollTaxEstimate;
+}
+
+/**
+ * Forecast one period's payroll.
+ *  - Salaried people (Devon and Isaiah, 2026-12-22): always their fixed hours
+ *    (80) × rate for the period, whatever they log; accrued by weekdays gone.
+ *  - Hourly people: logged hours × rate so far, plus their own pace (hours per
+ *    work day over the last three finished periods) × the work days left.
+ *  - Employer taxes per person with the payday-year wage bases.
+ */
+export function forecastPayroll(
+  data: HoursData,
+  period: PayrollPeriod,
+  periods: PayrollPeriod[],
+  todayIso?: string,
+): PayrollForecast {
+  const today = todayIso ?? todayISO();
+  const empty = employerTaxesOn([]);
+  if (period.pre || !period.start) {
+    return { period, asOf: period.end, finished: true, workDaysLeft: 0, workDaysTotal: 0, people: [], accrued: empty, projected: empty };
+  }
+  const finished = today > period.end;
+  const asOf = finished ? period.end : today;
+  const days = daysBetween(period.start, period.end);
+  const workDays = days.filter(isCrewWorkDay);
+  const workDaysLeft = workDays.filter((d) => d > asOf).length;
+  const salaryDays = days.filter(isSalaryDay);
+  const salaryDaysGone = salaryDays.filter((d) => d <= asOf).length;
+  const salaryShare = finished ? 1 : salaryDays.length ? salaryDaysGone / salaryDays.length : 0;
+
+  const roster = new Map((data.roster ?? []).map((r) => [r.email, r]));
+  const inRange = (e: RawHourEntry, start: string, end: string) => e.date >= start && e.date <= end;
+
+  // Earlier periods: the pace window and the payday-year wages already paid.
+  const idx = periods.findIndex((p) => p.start === period.start && p.end === period.end);
+  const earlier = (idx >= 0 ? periods.slice(0, idx) : periods.filter((p) => p.end < period.start)).filter(
+    (p) => !p.pre && p.start,
+  );
+  const paceWindow = earlier.slice(-PACE_PERIODS);
+  const paceWorkDays = paceWindow.reduce((s, p) => s + daysBetween(p.start, p.end).filter(isCrewWorkDay).length, 0);
+  const payYear = (period.payOn ?? period.end).slice(0, 4);
+  const sameYearEarlier = earlier.filter((p) => (p.payOn ?? p.end).slice(0, 4) === payYear);
+
+  interface Acc { name: string; rate: number | null; logged: number; loggedPay: number; paceHours: number; ytdPay: number }
+  const acc = new Map<string, Acc>();
+  const get = (key: string, name: string, rate: number | null): Acc => {
+    let a = acc.get(key);
+    if (!a) {
+      a = { name, rate, logged: 0, loggedPay: 0, paceHours: 0, ytdPay: 0 };
+      acc.set(key, a);
+    }
+    if (a.rate == null && rate != null) a.rate = rate;
+    return a;
+  };
+  for (const r of roster.values()) if (r.salaryPeriodHours) get(r.email, r.name, r.rate);
+
+  for (const e of data.entries) {
+    const r = roster.get(e.personKey);
+    const rate = e.rate ?? r?.rate ?? null;
+    const pay = rate != null && rate > 0 ? e.hours * rate : 0;
+    if (inRange(e, period.start, period.end)) {
+      const a = get(e.personKey, r?.name ?? e.name, r?.rate ?? e.rate);
+      a.logged += e.hours;
+      a.loggedPay += pay;
+    }
+    if (paceWindow.some((p) => inRange(e, p.start, p.end))) get(e.personKey, r?.name ?? e.name, r?.rate ?? e.rate).paceHours += e.hours;
+    if (sameYearEarlier.some((p) => inRange(e, p.start, p.end))) get(e.personKey, r?.name ?? e.name, r?.rate ?? e.rate).ytdPay += pay;
+  }
+
+  const people: ForecastPerson[] = [];
+  const accruedTax: { gross: number; ytdBefore: number }[] = [];
+  const projectedTax: { gross: number; ytdBefore: number }[] = [];
+  for (const [key, a] of acc) {
+    const salary = roster.get(key)?.salaryPeriodHours ?? null;
+    let accruedHours: number;
+    let projectedHours: number;
+    let accruedGross: number;
+    let projectedGross: number;
+    let pacePerDay: number | null = null;
+    let ytdBefore = a.ytdPay;
+    if (salary) {
+      const rate = a.rate ?? 0;
+      projectedHours = salary;
+      accruedHours = salary * salaryShare;
+      projectedGross = salary * rate;
+      accruedGross = projectedGross * salaryShare;
+      // Salaried people are paid their fixed hours every period, logged or not.
+      ytdBefore = sameYearEarlier.length * salary * rate;
+    } else {
+      pacePerDay = paceWorkDays > 0 ? a.paceHours / paceWorkDays : 0;
+      const rate = a.rate ?? (a.logged > 0 ? a.loggedPay / a.logged : 0);
+      const ahead = pacePerDay * workDaysLeft;
+      accruedHours = a.logged;
+      projectedHours = a.logged + ahead;
+      accruedGross = a.loggedPay;
+      projectedGross = a.loggedPay + ahead * rate;
+    }
+    if (!(projectedGross > 0) && !(a.logged > 0)) continue;
+    people.push({
+      key,
+      name: a.name,
+      rate: a.rate,
+      salaried: salary != null,
+      loggedHours: a.logged,
+      accruedHours,
+      projectedHours,
+      accruedGross: round2(accruedGross),
+      projectedGross: round2(projectedGross),
+      pacePerDay,
+    });
+    accruedTax.push({ gross: accruedGross, ytdBefore });
+    projectedTax.push({ gross: projectedGross, ytdBefore });
+  }
+  people.sort((x, y) => Number(y.salaried) - Number(x.salaried) || y.projectedGross - x.projectedGross);
+
+  return {
+    period,
+    asOf,
+    finished,
+    workDaysLeft,
+    workDaysTotal: workDays.length,
+    people,
+    accrued: employerTaxesOn(accruedTax),
+    projected: employerTaxesOn(projectedTax),
+  };
+}
+
+/** The whole period's forecast cost (salaries in full + hourly pace), for "forecast was" comparisons. */
+export function estimateEmployerTaxes(
+  data: HoursData,
+  period: PayrollPeriod,
+  periods: PayrollPeriod[],
+): PayrollTaxEstimate {
+  return forecastPayroll(data, period, periods).projected;
 }
 
 /**
  * Payroll the company owes but has not paid: every period that has started and has
- * no recorded regular Gusto run — wages from logged hours plus the forecast taxes.
+ * no recorded regular Gusto run — wages EARNED so far (salaries by weekdays gone,
+ * hourly logged hours) plus their employer taxes.
  */
 export function accruedPayroll(
   data: HoursData,
@@ -577,7 +802,7 @@ export function accruedPayroll(
   const today = todayISO();
   const open = periods
     .filter((p) => !p.pre && (p.start === '' || p.start <= today) && !runsForPeriod(runs, p).regular)
-    .map((period) => ({ period, estimate: estimateEmployerTaxes(data, period) }))
+    .map((period) => ({ period, estimate: forecastPayroll(data, period, periods, today).accrued }))
     .filter((x) => x.estimate.gross > 0);
   const sum = (f: (e: PayrollTaxEstimate) => number) => Math.round(open.reduce((s, x) => s + f(x.estimate), 0) * 100) / 100;
   return { periods: open, gross: sum((e) => e.gross), employerTaxes: sum((e) => e.employerTaxes), total: sum((e) => e.totalCost) };

@@ -21,8 +21,8 @@ import {
 import { colors, hubColors, radii, spacing } from '@/constants/theme';
 import {
   accruedPayroll,
-  estimateEmployerTaxes,
   fetchHoursData,
+  forecastPayroll,
   fetchPayrollRuns,
   formatPayrollDate,
   listPayrollPeriods,
@@ -233,7 +233,10 @@ export default function HoursScreen() {
 
   // Company payroll taxes (2026-10-14): forecast for this period, and everything accrued
   // (worked, not yet paid) across periods. A recorded run shows the ACTUAL taxes instead.
-  const taxEstimate = useMemo(() => (data ? estimateEmployerTaxes(data, period) : null), [data, period]);
+  // 2026-12-22: the forecast counts salaried owners at their fixed 80 h and each hourly
+  // person's pace for the days left, so "Payroll due" is the whole period, not hours so far.
+  const forecast = useMemo(() => (data ? forecastPayroll(data, period, periods) : null), [data, period, periods]);
+  const taxEstimate = forecast?.projected ?? null;
   const accrued = useMemo(() => (data ? accruedPayroll(data, runs, periods) : null), [data, runs, periods]);
 
   // Every run for this period (regular + off-cycle) and what they cost the company.
@@ -267,7 +270,7 @@ export default function HoursScreen() {
       run
         ? String(run.gross_wages)
         : kind === 'regular'
-          ? (overview?.totalPeriodPay ?? 0).toFixed(2)
+          ? (forecast?.projected.gross ?? overview?.totalPeriodPay ?? 0).toFixed(2)
           : '',
     );
     setRunWithdrawn(run ? String(run.total_withdrawn) : '');
@@ -467,8 +470,8 @@ export default function HoursScreen() {
                 />
                 {isAdmin ? (
                   <StatTile
-                    label={isPaid ? 'Payroll paid' : 'Payroll due'}
-                    value={overview.totalPeriodPay}
+                    label={periodRuns.length > 0 ? 'Payroll paid' : forecast && !forecast.finished ? 'Payroll due (projected)' : 'Payroll due'}
+                    value={periodRuns.length > 0 ? periodCost.gross : (forecast?.projected.gross ?? overview.totalPeriodPay)}
                     prefix="$"
                     decimals={2}
                     tone={5}
@@ -514,19 +517,45 @@ export default function HoursScreen() {
                     </>
                   ) : (
                     <>
+                      {/* 2026-12-22 forecast: salaried owners at 80 h, hourly crew logged + pace. */}
                       <View style={styles.taxRow}>
-                        <AppText variant="body">Company payroll taxes (est.)</AppText>
-                        <AppText variant="bodyStrong">{formatMoney(taxEstimate.employerTaxes)}</AppText>
-                      </View>
-                      <AppText variant="caption" color={colors.textMuted}>
-                        {`Social Security + Medicare ${formatMoney(taxEstimate.ssMedicare)} · federal unemployment ${formatMoney(taxEstimate.futa)} · Missouri unemployment ${formatMoney(taxEstimate.moUi)}`}
-                      </AppText>
-                      <View style={styles.taxRow}>
-                        <AppText variant="body">Total payroll cost</AppText>
+                        <AppText variant="bodyStrong">
+                          {forecast && !forecast.finished ? 'Projected payroll cost' : 'Total payroll cost (est.)'}
+                        </AppText>
                         <AppText variant="bodyStrong">{formatMoney(taxEstimate.totalCost)}</AppText>
                       </View>
                       <AppText variant="caption" color={colors.textMuted}>
-                        wages + company taxes — about what Gusto withdraws for this period
+                        {`Wages ${formatMoney(taxEstimate.gross)} + company payroll taxes ${formatMoney(taxEstimate.employerTaxes)} — about what Gusto withdraws${
+                          period.payOn ? ` for the ${formatPayrollDate(period.payOn)} payday` : ''
+                        }`}
+                      </AppText>
+                      {forecast && !forecast.finished ? (
+                        <>
+                          <View style={styles.taxRow}>
+                            <AppText variant="body">{`Accrued so far (through ${formatPayrollDate(forecast.asOf)})`}</AppText>
+                            <AppText variant="bodyStrong">{formatMoney(forecast.accrued.totalCost)}</AppText>
+                          </View>
+                          <AppText variant="caption" color={colors.textMuted}>
+                            {`Wages earned ${formatMoney(forecast.accrued.gross)} + taxes ${formatMoney(forecast.accrued.employerTaxes)} · ${forecast.workDaysLeft} crew work day${forecast.workDaysLeft === 1 ? '' : 's'} left`}
+                          </AppText>
+                        </>
+                      ) : null}
+                      {forecast?.people.map((p) => (
+                        <View key={p.key} style={styles.taxRow}>
+                          <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }} numberOfLines={2}>
+                            {p.salaried
+                              ? `${p.name} · salary ${formatHours(p.projectedHours)}`
+                              : forecast.finished || p.projectedHours - p.loggedHours < 0.05
+                                ? `${p.name} · ${formatHours(p.loggedHours)} logged`
+                                : `${p.name} · ${formatHours(p.loggedHours)} logged + ~${formatHours(p.projectedHours - p.loggedHours)} at their pace`}
+                          </AppText>
+                          <AppText variant="caption" color={colors.textPrimary}>
+                            {formatMoney(p.projectedGross)}
+                          </AppText>
+                        </View>
+                      ))}
+                      <AppText variant="caption" color={colors.textMuted}>
+                        {`Company taxes: Social Security + Medicare ${formatMoney(taxEstimate.ssMedicare)} · federal unemployment ${formatMoney(taxEstimate.futa)} · Missouri unemployment ${formatMoney(taxEstimate.moUi)}. Salaried people count their full 80 h; hourly pace = each person's hours per work day over the last three periods (Mon–Sat, holidays off).`}
                       </AppText>
                     </>
                   )}
