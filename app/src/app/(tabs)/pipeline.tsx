@@ -33,6 +33,8 @@ import { type FetchStatus } from '@/lib/data';
 import { formatShortDate } from '@/lib/dates';
 import { type Job } from '@/lib/types';
 import {
+  balanceDue,
+  cardMoneyLine,
   fetchFinanceEntries,
   fetchMyHoursByJob,
   fetchNextDates,
@@ -258,7 +260,7 @@ function PipelineCard({
             ) : null
           ) : money ? (
             <AppText variant="bodyStrong" color={colors.textPrimary} numberOfLines={1} style={styles.frontMoney}>
-              {`Inv ${formatCurrency(money.invoiced)} · Paid ${formatCurrency(money.paid)}`}
+              {cardMoneyLine(stage, money, formatCurrency)}
             </AppText>
           ) : null}
         </AnimatedPressable>
@@ -351,6 +353,9 @@ function PipelineCard({
                   ['Est', money.estimate !== null ? formatCurrency(money.estimate) : '—'],
                   ['Inv', formatCurrency(money.invoiced)],
                   ['Paid', formatCurrency(money.paid)],
+                  ...(stage === 'Pending Payment'
+                    ? [['Due', formatCurrency(balanceDue(money))]]
+                    : []),
                 ] as [string, string][]).map(([label, value]) => (
                   <View key={label} style={styles.moneyCell}>
                     <AppText variant="section" color={colors.textSecondary} style={styles.statLabel}>

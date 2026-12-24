@@ -236,6 +236,42 @@ export function moneyByJobFromEntries(rows: FinanceRow[]): Map<string, JobMoney>
 }
 
 /**
+ * What the customer still owes on one job: invoiced − paid. Floored at zero so
+ * an over-payment on one job can't hide a balance on another — the same rule as
+ * the Financials "Outstanding" tile (`outstandingReceivables`).
+ */
+export function balanceDue(money: Pick<JobMoney, 'invoiced' | 'paid'>): number {
+  return Math.max(money.invoiced - money.paid, 0);
+}
+
+/**
+ * What one job adds to its stage column's total. Pending Payment counts only
+ * the money still owed, so partial payments come off (Devon, 2026-12-24).
+ * Every other stage counts the job's full invoiced value.
+ */
+export function stageValue(stage: Stage, money: JobMoney): number {
+  return stage === 'Pending Payment' ? balanceDue(money) : money.invoiced;
+}
+
+/**
+ * The one-line money summary on the front of a project card. A Pending Payment
+ * job leads with what is still due; everything else reads invoiced · paid.
+ */
+export function cardMoneyLine(
+  stage: Stage,
+  money: JobMoney,
+  format: (amount: number) => string,
+): string {
+  if (stage !== 'Pending Payment' || money.invoiced <= 0) {
+    return `Inv ${format(money.invoiced)} · Paid ${format(money.paid)}`;
+  }
+  const due = `Due ${format(balanceDue(money))}`;
+  return money.paid > 0
+    ? `${due} · Paid ${format(money.paid)} of ${format(money.invoiced)}`
+    : due;
+}
+
+/**
  * Stages where the contract is signed but the job hasn't been invoiced yet —
  * their invoice entries are really contract values, shown under "Contracted".
  * Only Pending Payment jobs count as truly invoiced.

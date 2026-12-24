@@ -20,7 +20,14 @@ import { forecastJob, type ForecastModel } from '@/lib/forecast';
 import { haptics } from '@/lib/haptics';
 import { updateJobStage } from '@/lib/jobs';
 import { type Job } from '@/lib/types';
-import { type JobLaborHours, type JobMoney, type NextDate } from '@/lib/pipeline';
+import {
+  balanceDue,
+  cardMoneyLine,
+  stageValue,
+  type JobLaborHours,
+  type JobMoney,
+  type NextDate,
+} from '@/lib/pipeline';
 import {
   COMPANY_LABEL,
   LABEL_COLORS,
@@ -282,7 +289,7 @@ function BoardCard({
                 color={colors.textPrimary}
                 numberOfLines={1}
                 style={styles.numeric}>
-                {`Inv ${formatCurrency(money.invoiced)} · Paid ${formatCurrency(money.paid)}`}
+                {cardMoneyLine(stage, money, formatCurrency)}
               </AppText>
             ) : null}
           </>
@@ -378,6 +385,9 @@ function BoardCard({
                       ['Est', money.estimate !== null ? formatCurrency(money.estimate) : '—'],
                       ['Inv', formatCurrency(money.invoiced)],
                       ['Paid', formatCurrency(money.paid)],
+                      ...(stage === 'Pending Payment'
+                        ? [['Due', formatCurrency(balanceDue(money))]]
+                        : []),
                     ] as [string, string][]
                   ).map(([label, value]) => (
                     <View key={label} style={styles.moneyCell}>
@@ -551,18 +561,16 @@ export function PipelineBoard({
           const columnJobs = company
             ? jobs.filter(isCompanyJob)
             : jobs.filter((job) => !isCompanyJob(job) && jobStage(job) === stage);
-          // Pipeline columns total what's been invoiced; the Company column
+          // Pipeline columns total what's been invoiced, except Pending Payment,
+          // which totals what is still owed (`stageValue`); the Company column
           // totals overhead spent, which is the only number that means anything
           // there.
           const value = money
-            ? columnJobs.reduce(
-                (sum, job) =>
-                  sum +
-                  (company
-                    ? (money.get(job.id)?.expenses ?? 0)
-                    : (money.get(job.id)?.invoiced ?? 0)),
-                0,
-              )
+            ? columnJobs.reduce((sum, job) => {
+                const jobMoney = money.get(job.id);
+                if (!jobMoney) return sum;
+                return sum + (company ? jobMoney.expenses : stageValue(jobStage(job), jobMoney));
+              }, 0)
             : 0;
           const tone = columnHeaderTone(stage);
           const header = (
@@ -583,7 +591,9 @@ export function PipelineBoard({
               </View>
               {money && value > 0 ? (
                 <AppText variant="caption" color={tone.fg} style={styles.columnValue}>
-                  {formatCurrency(value)}
+                  {stage === 'Pending Payment'
+                    ? `${formatCurrency(value)} due`
+                    : formatCurrency(value)}
                 </AppText>
               ) : null}
             </>
