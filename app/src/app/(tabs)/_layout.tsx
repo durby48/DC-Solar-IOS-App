@@ -192,7 +192,7 @@ export default function TabsLayout() {
           // a flat 62 squeezed icons and labels into 28 pt on an iPhone.
           height: tabBarHeight(insets.bottom),
           paddingTop: 6,
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 6,
+          paddingBottom: insets.bottom,
         },
         tabBarLabelStyle: { fontFamily: fonts.bold, fontSize: 11, marginTop: 2 },
       }}>

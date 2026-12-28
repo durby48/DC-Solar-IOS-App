@@ -42,6 +42,7 @@ import {
   filterRecords,
   isProspect,
   isUnassigned,
+  recordOwner,
   type ActivityEvent,
   type StageChange,
   type WorkspaceRecord,
@@ -59,7 +60,7 @@ import { useRole } from '@/lib/role';
 import { isCompanyJob, stageOrDefault } from '@/lib/stages';
 import { countDueNow, fetchTasks, type Task } from '@/lib/tasks';
 import { type Job } from '@/lib/types';
-import { firstName, loadStaffNames, personName } from '@/lib/staffNames';
+import { firstName, loadStaffNames } from '@/lib/staffNames';
 
 /**
  * The CRM workspace: list · conversation/activity · details, on one screen.
@@ -633,15 +634,7 @@ export function CrmWorkspace() {
   const unassignedCount = useMemo(() => roleRecords.filter(isUnassigned).length, [roleRecords]);
 
   // Who each row is assigned to: a lead's owner, or the rep on a customer's job.
-  const ownerOf = useCallback(
-    (r: WorkspaceRecord) => {
-      const email = (r.kind === 'lead' ? r.lead?.assigned_to : r.currentJob?.sales_rep_email)?.toLowerCase();
-      if (!email) return r.kind === 'lead' ? { label: 'Unassigned', assigned: false } : null;
-      const name = reps.find((p) => p.email.toLowerCase() === email)?.name;
-      return { label: name ? firstName(name) : (personName(email) ?? email.split('@')[0]), assigned: true };
-    },
-    [reps],
-  );
+  const ownerOf = useCallback((r: WorkspaceRecord) => recordOwner(r, reps), [reps]);
 
   // Bulk assign (2026-10-07): the first N of the Unassigned list, as shown
   // (search applies), to one person — one push for the batch.
@@ -776,6 +769,7 @@ export function CrmWorkspace() {
       jobCount={openJobCount}
       salesView={isSales}
       onImport={role?.isAdmin ? () => router.push('/crm/import' as never) : undefined}
+      onDialPad={role?.isAdmin ? () => router.push('/phone/keypad' as never) : undefined}
       onFilter={() => setFilterOpen((v) => !v)}
       compact={layout === 'narrow'}
       onCallRecord={layout === 'narrow' ? callFromList : undefined}

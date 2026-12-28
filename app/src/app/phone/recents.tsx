@@ -15,7 +15,9 @@ import { Chip } from '@/components/ui';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
 import {
   NOT_CONFIGURED_VOICE,
+  directoryByPhone,
   fetchCommsSettings,
+  fetchDirectory,
   fetchMyStaffProfile,
   fetchRecents,
   formatDuration,
@@ -100,12 +102,22 @@ export default function RecentsScreen() {
   const [note, setNote] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const [rows, s, p] = await Promise.all([
+    const [rows, directory, s, p] = await Promise.all([
       fetchRecents(),
+      fetchDirectory(),
       fetchCommsSettings(),
       fetchMyStaffProfile(),
     ]);
-    setCalls(rows);
+    // A call filed under nobody still gets its name when the number is saved
+    // anywhere: a customer, a lead, crew or a supplier (2026-12-28).
+    const saved = directoryByPhone(directory);
+    setCalls(
+      rows.map((c) =>
+        c.phone && c.displayName === formatPhone(c.phone)
+          ? { ...c, displayName: saved.get(c.phone)?.displayName ?? c.displayName }
+          : c,
+      ),
+    );
     setSettings(s);
     setProfile(p);
     setLoading(false);
@@ -209,10 +221,12 @@ export default function RecentsScreen() {
         </Text>
       </View>
       <Text style={styles.time}>{when(item.at)}</Text>
-      {item.customerId ? (
+      {item.customerId || item.leadId ? (
         <Pressable
           onPress={() =>
-            router.push({ pathname: '/crm/[id]', params: { id: item.customerId as string } })
+            item.customerId
+              ? router.push({ pathname: '/crm/[id]', params: { id: item.customerId } })
+              : router.push({ pathname: '/leads/[id]', params: { id: item.leadId } } as never)
           }
           hitSlop={8}
           accessibilityLabel={`Open ${item.displayName}`}

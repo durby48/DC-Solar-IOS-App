@@ -147,6 +147,8 @@ export interface CommsThread {
   contactId: string | null;
   /** The customer's name, or the E.164 number when nobody has claimed it. */
   displayName: string;
+  /** The lead its texts and calls are filed on, when it is not a customer or supplier (2026-12-28). */
+  leadId: string | null;
   /** The far end of the conversation, E.164 where we could work it out. */
   phone: string | null;
   /** True when no customer record matches — the inbox offers "Add as customer". */
@@ -634,6 +636,7 @@ export async function fetchThreads(): Promise<CommsThread[]> {
       key: string;
       customerId: string | null;
       contactId: string | null;
+      leadId: string | null;
       phone: string | null;
       last: CommsMessage;
       unread: number;
@@ -653,11 +656,13 @@ export async function fetchThreads(): Promise<CommsThread[]> {
       if (existing) {
         // The scan is newest-first, so the first row wins as `last`.
         if (!existing.phone && phone) existing.phone = phone;
+        if (!existing.leadId) existing.leadId = message.lead_id;
       } else {
         drafts.set(key, {
           key,
           customerId: message.customer_id,
           contactId: message.customer_id ? null : message.contact_id,
+          leadId: message.lead_id,
           phone,
           last: message,
           unread: unreadByKey.get(key) ?? 0,
@@ -665,15 +670,21 @@ export async function fetchThreads(): Promise<CommsThread[]> {
       }
     }
 
-    // One name lookup for every customer that appears in the scan, and one
-    // for every supplier. Still two queries, never N+1.
+    // One name lookup for every customer that appears in the scan, one for
+    // every supplier and one for every lead (2026-12-28: leads were left out,
+    // so their threads showed as bare numbers). Never N+1.
     const customerIds = [...drafts.values()]
       .map((d) => d.customerId)
       .filter((id): id is string => typeof id === 'string');
     const contactIds = [...drafts.values()]
       .map((d) => d.contactId)
       .filter((id): id is string => typeof id === 'string');
+    const leadIds = [...drafts.values()]
+      .filter((d) => !d.customerId && !d.contactId)
+      .map((d) => d.leadId)
+      .filter((id): id is string => typeof id === 'string');
     const names = new Map<string, { name: string; optedOut: boolean; phone: string | null }>();
+    const leadNames = new Map<string, { name: string; optedOut: boolean }>();
     const contactNames = new Map<string, { name: string; phone: string | null }>();
     await Promise.all([
       (async () => {
@@ -705,27 +716,43 @@ export async function fetchThreads(): Promise<CommsThread[]> {
           });
         }
       })(),
+      (async () => {
+        if (leadIds.length === 0) return;
+        const { data: rows } = await supabase
+          .from('leads')
+          .select('id, name, sms_opt_out_at')
+          .in('id', leadIds);
+        for (const row of (rows ?? []) as Record<string, unknown>[]) {
+          leadNames.set(String(row.id), {
+            name: (row.name as string | null)?.trim() || 'Lead',
+            optedOut: row.sms_opt_out_at != null,
+          });
+        }
+      })(),
     ]);
 
     const threads: CommsThread[] = [...drafts.values()].map((draft) => {
       const record = draft.customerId ? names.get(draft.customerId) : undefined;
       const contact = draft.contactId ? contactNames.get(draft.contactId) : undefined;
+      const lead =
+        !draft.customerId && !draft.contactId && draft.leadId ? leadNames.get(draft.leadId) : undefined;
       const phone = draft.phone ?? record?.phone ?? contact?.phone ?? null;
       return {
         key: draft.key,
         customerId: draft.customerId,
         contactId: contact ? draft.contactId : null,
+        leadId: lead ? draft.leadId : null,
         displayName:
-          record?.name ?? contact?.name ?? (phone ? formatPhone(phone) : 'Unknown number'),
+          record?.name ?? contact?.name ?? lead?.name ?? (phone ? formatPhone(phone) : 'Unknown number'),
         phone,
         // A row can carry a customer_id whose customer has since been merged
         // away; if we could not read a name it behaves like a stranger.
-        unknown: !record && !contact,
+        unknown: !record && !contact && !lead,
         lastMessage: draft.last,
         lastAt: draft.last.created_at,
         preview: previewFor(draft.last),
         unread: draft.unread,
-        optedOut: record?.optedOut ?? false,
+        optedOut: record?.optedOut ?? lead?.optedOut ?? false,
       };
     });
 
@@ -1168,6 +1195,18 @@ export async function fetchDirectory(): Promise<DirectoryEntry[]> {
   } catch {
     return [];
   }
+}
+
+/**
+ * The directory by number, for lists that start from a phone number (2026-12-28).
+ * `phone_directory()` holds one row per handset, customers first.
+ */
+export function directoryByPhone(entries: DirectoryEntry[]): Map<string, DirectoryEntry> {
+  const map = new Map<string, DirectoryEntry>();
+  for (const entry of entries) {
+    if (entry.phoneE164 && !map.has(entry.phoneE164)) map.set(entry.phoneE164, entry);
+  }
+  return map;
 }
 
 /**

@@ -20,6 +20,7 @@ import {
 } from '@/lib/comms';
 import { useAdminOnlyScreen } from '@/lib/adminGate';
 import { fetchCustomerById } from '@/lib/crm';
+import { useKeypadLift } from '@/lib/dialerWindow';
 import { useRole } from '@/lib/role';
 import { type Customer } from '@/lib/types';
 import { inAppCallingSupported } from '@/lib/voice';
@@ -43,6 +44,8 @@ export default function ThreadScreen() {
   // Threads carry prices and addresses: admin-only, like the phone section
   // that normally opens them. A deep link gets the alert and goes back.
   const gate = useAdminOnlyScreen();
+  // On a wide screen the mic would sit on Send (a phone hides it in a thread).
+  useKeypadLift(72);
   const params = useLocalSearchParams<{
     customerId?: string;
     contactId?: string;
@@ -100,7 +103,9 @@ export default function ThreadScreen() {
   const voiceReady = settings?.voiceEnabled === true;
   const hasStaffNumber = Boolean(profile?.cellPhoneE164);
   const canCall = voiceReady && hasStaffNumber && Boolean(phone);
-  const stranger = !customerId && !contactId && !leadId;
+  // Somebody whose name came along (crew, a supplier) is not a stranger.
+  const named = Boolean(paramName) && paramName !== (paramPhone ? formatPhone(paramPhone) : null);
+  const stranger = !customerId && !contactId && !leadId && !named;
 
   const startCall = async () => {
     if (callBusy) return;
@@ -140,11 +145,15 @@ export default function ThreadScreen() {
         options={{
           title: name,
           headerRight: () =>
-            customerId ? (
+            customerId || leadId ? (
               <Pressable
-                onPress={() => router.push({ pathname: '/crm/[id]', params: { id: customerId } })}
+                onPress={() =>
+                  customerId
+                    ? router.push({ pathname: '/crm/[id]', params: { id: customerId } })
+                    : router.push({ pathname: '/leads/[id]', params: { id: leadId } } as never)
+                }
                 hitSlop={8}
-                accessibilityLabel="Open customer record"
+                accessibilityLabel={customerId ? 'Open customer record' : 'Open lead'}
                 style={({ pressed }) => pressed && styles.pressed}>
                 <Ionicons name="information-circle-outline" size={24} color={colors.textOnDark} />
               </Pressable>

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,17 +11,25 @@ import {
   View,
 } from 'react-native';
 
+import { RecordRow } from '@/components/crm/workspace/RecordRow';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
 import {
   NOT_CONFIGURED_SMS,
+  directoryByPhone,
   fetchCommsSettings,
+  fetchDirectory,
   fetchThreads,
   formatPhone,
   useCommsRealtime,
   type CommsSettings,
   type CommsThread,
+  type DirectoryEntry,
 } from '@/lib/comms';
+import { fetchWorkspaceRecords, recordOwner, type WorkspaceRecord } from '@/lib/crmWorkspace';
+import { useKeypadLift } from '@/lib/dialerWindow';
 import { useRole } from '@/lib/role';
+import { fetchSalesTeam } from '@/lib/sales';
+import { loadStaffNames } from '@/lib/staffNames';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -41,6 +49,12 @@ import { supabase } from '@/lib/supabase';
  * a supplier, or a number nobody has saved. The customer record's Comms
  * segment still exists for reading the thread next to jobs and money; this
  * is the texting flow.
+ *
+ * EVERY ROW SAYS WHO IT IS (2026-12-28, Devon). A customer or a lead is drawn
+ * exactly as in the CRM workspace's left column — name, who it is assigned
+ * to, status, the two tags (`RecordRow`) — with the last message under it.
+ * Crew and suppliers show their name from the phone directory. A bare number
+ * means nobody has saved it.
  *
  * ADMIN ONLY, cosmetically. `messages` is admin-only on all four RLS verbs, so
  * a viewer's queries return nothing at all; the gate below just replaces an
@@ -66,13 +80,23 @@ export function threadParams(thread: CommsThread): Record<string, string> {
   const params: Record<string, string> = { name: thread.displayName };
   if (thread.customerId) params.customerId = thread.customerId;
   else if (thread.contactId) params.contactId = thread.contactId;
+  else if (thread.leadId) params.leadId = thread.leadId;
   if (thread.phone) params.phone = thread.phone;
   return params;
 }
 
+/** The new-message button's height plus its gap: how far the mic must rise to clear it. */
+const FAB_CLEARANCE = 72;
+
 export function Inbox({
   showSettingsLink = false,
+  besidePad = false,
 }: {
+  /**
+   * The web Phone section shows the dial pad to the right, so the mic floats
+   * over that column and has nothing to clear here.
+   */
+  besidePad?: boolean;
   /**
    * The Phone section's tab bar has no header of its own for a settings
    * gear, so it asks for an in-body link instead. `/crm/inbox` keeps its
@@ -89,6 +113,10 @@ export function Inbox({
   const [refreshing, setRefreshing] = useState(false);
   const [threads, setThreads] = useState<CommsThread[]>([]);
   const [settings, setSettings] = useState<CommsSettings | null>(null);
+  const [records, setRecords] = useState<WorkspaceRecord[]>([]);
+  const [directory, setDirectory] = useState<DirectoryEntry[]>([]);
+  const [reps, setReps] = useState<{ email: string; name: string }[]>([]);
+  useKeypadLift(isAdmin && !besidePad ? FAB_CLEARANCE : 0);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,12 +134,46 @@ export function Inbox({
     };
   }, []);
 
+  const loadThreads = useCallback(async () => setThreads(await fetchThreads()), []);
+
   const load = useCallback(async () => {
-    const [threadRows, settingsRow] = await Promise.all([fetchThreads(), fetchCommsSettings()]);
+    const threadsLoading = fetchThreads();
+    const [threadRows, settingsRow, people, directoryRows, team] = await Promise.all([
+      threadsLoading,
+      fetchCommsSettings(),
+      fetchWorkspaceRecords(threadsLoading),
+      fetchDirectory(),
+      fetchSalesTeam(),
+      loadStaffNames(),
+    ]);
     setThreads(threadRows);
     setSettings(settingsRow);
+    // A failed read keeps the names already on screen.
+    if (people.status === 'ok') setRecords(people.records);
+    if (directoryRows.length > 0) setDirectory(directoryRows);
+    setReps(team);
     setLoading(false);
   }, []);
+
+  // Who each conversation is with: the record it is filed on, else whoever has
+  // that number (a customer before a lead).
+  const recordByKey = useMemo(() => new Map(records.map((r) => [r.key, r])), [records]);
+  const recordByPhone = useMemo(() => {
+    const map = new Map<string, WorkspaceRecord>();
+    for (const r of records) {
+      if (!r.phoneE164) continue;
+      const have = map.get(r.phoneE164);
+      if (!have || (have.kind === 'lead' && r.kind === 'customer')) map.set(r.phoneE164, r);
+    }
+    return map;
+  }, [records]);
+  const directoryMap = useMemo(() => directoryByPhone(directory), [directory]);
+  const recordFor = (t: CommsThread): WorkspaceRecord | null => {
+    if (t.customerId) return recordByKey.get(`customer:${t.customerId}`) ?? null;
+    if (t.contactId) return null;
+    if (t.leadId) return recordByKey.get(`lead:${t.leadId}`) ?? null;
+    return (t.phone ? recordByPhone.get(t.phone) : undefined) ?? null;
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -128,8 +190,8 @@ export function Inbox({
   // this only saves a pull-to-refresh while the screen is already open.
   useCommsRealtime(
     useCallback(() => {
-      if (authState === 'in') void load();
-    }, [authState, load]),
+      if (authState === 'in') void loadThreads();
+    }, [authState, loadThreads]),
   );
 
   const onRefresh = useCallback(async () => {
@@ -138,36 +200,60 @@ export function Inbox({
     setRefreshing(false);
   }, [load]);
 
-  const openThread = (thread: CommsThread) => {
-    router.push({ pathname: '/messages/thread', params: threadParams(thread) } as never);
+  const openThread = (thread: CommsThread, name: string) => {
+    router.push({ pathname: '/messages/thread', params: { ...threadParams(thread), name } } as never);
   };
 
   const renderThread = ({ item }: { item: CommsThread }) => {
     const unread = item.unread > 0;
     const supplier = Boolean(item.contactId);
+    const record = recordFor(item);
+    if (record) {
+      return (
+        <Pressable
+          onPress={() => openThread(item, record.name)}
+          style={({ pressed }) => [styles.row, styles.rowTop, pressed && styles.rowPressed]}>
+          <RecordRow
+            record={{
+              ...record,
+              lastActivityAt: item.lastAt,
+              unread: item.unread,
+              optedOut: record.optedOut || item.optedOut,
+            }}
+            owner={recordOwner(record, reps)}
+            preview={item.preview || '—'}
+          />
+        </Pressable>
+      );
+    }
+    const saved = item.unknown && item.phone ? directoryMap.get(item.phone) : undefined;
+    const name = saved?.displayName ?? item.displayName;
+    const unknown = item.unknown && !saved;
     return (
       <Pressable
-        onPress={() => openThread(item)}
+        onPress={() => openThread(item, name)}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-        <View style={[styles.iconWrap, item.unknown && styles.iconWrapUnknown]}>
+        <View style={[styles.iconWrap, unknown && styles.iconWrapUnknown]}>
           <Ionicons
             name={
-              item.unknown
+              unknown
                 ? 'help'
-                : supplier
+                : saved?.source === 'crew'
+                  ? 'hammer'
+                : supplier || saved?.source === 'contact'
                   ? 'storefront'
                   : item.lastMessage.channel === 'call'
                     ? 'call'
                     : 'chatbubble'
             }
             size={16}
-            color={item.unknown ? colors.slateDeep : colors.ocean}
+            color={unknown ? colors.slateDeep : colors.ocean}
           />
         </View>
         <View style={styles.rowBody}>
           <View style={styles.rowTitleLine}>
             <Text style={[styles.rowName, unread && styles.rowNameUnread]} numberOfLines={1}>
-              {item.displayName}
+              {name}
             </Text>
             {item.optedOut ? (
               <View style={styles.stopChip}>
@@ -179,7 +265,8 @@ export function Inbox({
           <Text style={[styles.rowPreview, unread && styles.rowPreviewUnread]} numberOfLines={2}>
             {item.preview || '—'}
           </Text>
-          {(item.unknown || supplier) && item.phone ? (
+          {/* The number under a name; under a bare number it would only repeat. */}
+          {!unknown && item.phone ? (
             <Text style={styles.rowNumber}>{formatPhone(item.phone)}</Text>
           ) : null}
         </View>
@@ -344,6 +431,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     ...shadows.card,
   },
+  rowTop: { alignItems: 'flex-start' },
   rowPressed: { backgroundColor: colors.skySoft },
   separator: { height: spacing.sm },
   iconWrap: {

@@ -160,7 +160,7 @@ export default function PhoneLayout() {
             // (2026-11-08: a flat 62 squeezed this bar on Face ID iPhones).
             height: tabBarHeight(insets.bottom),
             paddingTop: 6,
-            paddingBottom: insets.bottom > 0 ? insets.bottom : 6,
+            paddingBottom: insets.bottom,
           },
           tabBarLabelStyle: { fontFamily: fonts.bold, fontSize: 11 },
           sceneStyle: { backgroundColor: colors.surfaceAlt },

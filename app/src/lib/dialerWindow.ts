@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useId, useSyncExternalStore } from 'react';
 
 import { supabase } from '@/lib/supabase';
 import { markCallAlertsRead } from '@/lib/unread';
@@ -84,13 +85,27 @@ export function useHideKeypadButton(active: boolean): void {
   }, [active]);
 }
 
-/** Lift the keypad button by `px` while this is mounted (0 = no lift). */
+/**
+ * Lift the floating button (a rep's keypad, an owner's mic) by `px` while this
+ * is on screen (0 = no lift). Several screens can ask at once (a list under an
+ * open record): the tallest wins. A tab left mounted in the background stops
+ * asking (2026-12-28).
+ */
+const lifts = new Map<string, number>();
 export function useKeypadLift(px: number): void {
+  // Reads and writes module state in an effect, like useHideKeypadButton.
+  'use no memo';
+  const id = useId();
+  const focused = useIsFocused();
   useEffect(() => {
-    if (px <= 0) return;
-    set({ lift: px });
-    return () => set({ lift: 0 });
-  }, [px]);
+    if (px <= 0 || !focused) return;
+    lifts.set(id, px);
+    set({ lift: Math.max(0, ...lifts.values()) });
+    return () => {
+      lifts.delete(id);
+      set({ lift: Math.max(0, ...lifts.values()) });
+    };
+  }, [id, px, focused]);
 }
 
 async function myEmail(): Promise<string | null> {

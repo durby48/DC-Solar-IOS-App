@@ -14,7 +14,7 @@ import RemovedLeadsScreen from '@/app/removed-leads';
 import ResourcesScreen from '@/app/resources/index';
 import SalesScreen from '@/app/sales';
 import StormReportsScreen from '@/app/storm-reports/index';
-import { Inbox } from '@/components/comms/Inbox';
+import { PhonePane } from '@/components/phone/PhonePane';
 import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { itemsIn, type HubItem } from '@/lib/hub';
 
@@ -48,13 +48,8 @@ const SECTION_SCREENS: Record<string, React.ComponentType> = {
   'lead-map': LeadMapScreen,
   sales: SalesScreen,
   email: EmailInboxScreen,
-  phone: PhoneSection,
+  phone: PhonePane,
 };
-
-function PhoneSection() {
-  // Phone → its Messages tab (the keypad is the bottom-right button).
-  return <Inbox showSettingsLink />;
-}
 
 /** The CRM entries the rail offers, in the hub's order. */
 export function railItems(): HubItem[] {

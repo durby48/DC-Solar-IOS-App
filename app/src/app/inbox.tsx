@@ -48,6 +48,7 @@ import {
   type MailLabel,
   type ModifyResult,
 } from '@/lib/gmail';
+import { useKeypadLift } from '@/lib/dialerWindow';
 import * as haptics from '@/lib/haptics';
 import { useRoleGate } from '@/lib/role';
 
@@ -123,6 +124,8 @@ export default function EmailInboxScreen() {
   const { phase, role } = useRoleGate();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
+  // One column: the mic rises above the Compose button (2026-12-28).
+  useKeypadLift(wide ? 0 : 72);
   const connection = useConnection();
 
   const [folder, setFolder] = useState<MailFolder>('inbox');

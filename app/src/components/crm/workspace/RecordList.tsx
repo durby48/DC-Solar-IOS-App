@@ -5,48 +5,13 @@ import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertsBell } from '@/components/AlertsBell';
-import { CustomerAvatar } from '@/components/CustomerAvatar';
 import { EditorSheet } from '@/components/contacts/EditorSheet';
 import { SheetRow, TOUCH, useKeyboardHeight } from '@/components/crm/workspace/RecordActions';
-import { TagPills } from '@/components/crm/workspace/TagPills';
+import { RecordRow } from '@/components/crm/workspace/RecordRow';
 import { tabBarHeight } from '@/constants/layout';
 import { colors, crmBrand, radii, spacing } from '@/constants/theme';
-import { tagsOf } from '@/lib/crmTags';
-import { LEAD_STATUS_LABEL, type RecordFilter, type WorkspaceRecord } from '@/lib/crmWorkspace';
-import { type LeadStatus } from '@/lib/sales';
+import { type RecordFilter, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { useKeypadLift } from '@/lib/dialerWindow';
-
-/**
- * Where they stand, on the row's second line (2026-12-28): a lead's status, a
- * customer's job stage. A dot and plain words, so it never reads as a third tag.
- */
-const LEAD_DOT: Record<LeadStatus, string> = {
-  new: colors.sun,
-  contacted: colors.gold,
-  interested: colors.sage,
-  scheduled: colors.olive,
-  visit_done: colors.olive,
-  estimating: colors.oliveMid,
-  won: colors.oliveDeep,
-  lost: colors.danger,
-};
-function statusOf(r: WorkspaceRecord, salesView: boolean): { label: string; dot: string } {
-  if (r.kind === 'lead') {
-    const status = r.lead?.status ?? 'new';
-    // Reps call an untouched lead a Prospect, as the right column does.
-    const label = status === 'new' ? (salesView ? 'Prospect' : 'New') : (LEAD_STATUS_LABEL[status] ?? status);
-    return { label, dot: LEAD_DOT[status] ?? colors.sage };
-  }
-  if (r.currentJob) {
-    const unpaid = r.serviceStatus === 'unpaid' ? ' · Not paid' : '';
-    return {
-      label: `${r.currentJob.stage ?? 'No stage'}${unpaid}`,
-      dot: r.currentJob.stage === 'Complete' ? colors.oliveDeep : colors.sage,
-    };
-  }
-  if (r.referral) return { label: r.customer?.business_name ?? 'Referral partner', dot: colors.sage };
-  return { label: 'No jobs yet', dot: colors.borderStrong };
-}
 
 /**
  * The left column: everyone, most recent contact first, with search and a
@@ -124,21 +89,6 @@ function LensChip({
   );
 }
 
-function relativeTime(iso: string | null): string {
-  if (!iso) return '';
-  const then = new Date(iso).getTime();
-  if (!Number.isFinite(then)) return '';
-  const seconds = Math.max(0, Math.round((Date.now() - then) / 1000));
-  if (seconds < 90) return 'now';
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.round(hours / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(then).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
 export function RecordList({
   records,
   total,
@@ -166,6 +116,7 @@ export function RecordList({
   onCallRecord,
   onTextRecord,
   onMarkContacted,
+  onDialPad,
   notice = null,
 }: {
   records: WorkspaceRecord[];
@@ -213,6 +164,8 @@ export function RecordList({
   onTextRecord?: (record: WorkspaceRecord) => void;
   /** Leads still at New: mark them Contacted. */
   onMarkContacted?: (record: WorkspaceRecord) => void;
+  /** Phone: opens the dial pad. Owners and operators; a rep has the keypad button. */
+  onDialPad?: () => void;
   /** A one-line result from a swipe action. */
   notice?: string | null;
 }) {
@@ -224,8 +177,9 @@ export function RecordList({
   // Phone: the bottom search row sits on the tab bar; when the keyboard is
   // up, lift it by the part of the keyboard that is above the tab bar.
   const keyboardLift = compact && keyboard > 0 ? Math.max(0, keyboard - tabBarHeight(insets.bottom)) : 0;
-  // Sales: the keypad button sits bottom-right; keep it off the search row.
-  useKeypadLift(compact && salesView && keyboard === 0 ? 56 : 0);
+  // The floating button (a rep's keypad, an owner's mic) sits bottom-right;
+  // keep it off the search row.
+  useKeypadLift(compact && keyboard === 0 ? 56 : 0);
   const swipeable = compact && Platform.OS !== 'web' && Boolean(onCallRecord || onTextRecord || onMarkContacted);
 
   // "/" anywhere on the page → the search box (web only).
@@ -312,45 +266,12 @@ export function RecordList({
 
   const renderRowBody = (item: WorkspaceRecord) => {
     const selected = item.key === selectedKey;
-    const unread = item.unread > 0;
-    const owner = ownerOf?.(item) ?? null;
-    const status = statusOf(item, salesView);
     return (
       <Pressable
         onPress={() => onSelect(item)}
         style={({ pressed }) => [styles.row, swipeable && styles.rowOpaque, selected && styles.rowSelected, pressed && styles.rowPressed]}>
         <View style={[styles.accent, selected && styles.accentSelected]} />
-        <CustomerAvatar customer={{ id: item.id, name: item.name }} size={36} url={null} brand />
-        <View style={styles.rowBody}>
-          <View style={styles.rowTop}>
-            <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
-              {item.name}
-            </Text>
-            {item.optedOut ? (
-              <View style={styles.stopPill}>
-                <Text style={styles.stopPillText}>STOP</Text>
-              </View>
-            ) : null}
-            {unread ? (
-              <View style={styles.unreadPill}>
-                <Text style={styles.unreadPillText}>{item.unread}</Text>
-              </View>
-            ) : null}
-            <Text style={styles.time}>{relativeTime(item.lastActivityAt)}</Text>
-          </View>
-          <View style={styles.rowMiddle}>
-            {owner ? (
-              <Text style={[styles.owner, !owner.assigned && styles.ownerNobody]} numberOfLines={1}>
-                {owner.label}
-              </Text>
-            ) : null}
-            <View style={[styles.statusDot, { backgroundColor: status.dot }]} />
-            <Text style={styles.status} numberOfLines={1}>
-              {status.label}
-            </Text>
-          </View>
-          <TagPills {...tagsOf(item)} />
-        </View>
+        <RecordRow record={item} owner={ownerOf?.(item) ?? null} salesView={salesView} />
       </Pressable>
     );
   };
@@ -468,6 +389,16 @@ export function RecordList({
           />
         ) : null}
       </ScrollView>
+      {/* The dial pad, one tap from the CRM on a phone (2026-12-28, Devon). */}
+      {onDialPad ? (
+        <Pressable
+          onPress={onDialPad}
+          accessibilityRole="button"
+          accessibilityLabel="Open the dial pad"
+          style={({ pressed }) => [styles.dialPad, pressed && styles.pressed]}>
+          <Ionicons name="keypad" size={20} color={colors.textOnAction} />
+        </Pressable>
+      ) : null}
       <View style={styles.bellBox}>
         <AlertsBell color={colors.brassOnDark} size={22} />
       </View>
@@ -581,6 +512,7 @@ const styles = StyleSheet.create({
   flexOne: { flex: 1 },
   compactTop: { backgroundColor: crmBrand.ground, borderBottomWidth: 3, borderBottomColor: colors.sun, flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.xs },
   compactChips: { gap: spacing.sm, paddingHorizontal: spacing.sm, alignItems: 'center' },
+  dialPad: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.sun },
   bellBox: { minWidth: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: spacing.xs },
   moreList: { gap: 2 },
   searchRowCompact: { marginTop: spacing.xs, marginBottom: spacing.sm, paddingVertical: 4, paddingRight: spacing.xs },
@@ -629,28 +561,6 @@ const styles = StyleSheet.create({
   accent: { width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: 'transparent', marginRight: -2 },
   accentSelected: { backgroundColor: colors.sun },
   rowPressed: { backgroundColor: crmBrand.bg },
-  rowBody: { flex: 1, minWidth: 0, gap: 3 },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  name: { flex: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
-  nameUnread: { fontWeight: '800' },
-  rowMiddle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  owner: { flexShrink: 1, color: crmBrand.fg, fontSize: 12, fontWeight: '800' },
-  ownerNobody: { color: colors.accentBrass, fontWeight: '700' },
-  statusDot: { width: 7, height: 7, borderRadius: 4 },
-  status: { flexShrink: 1, color: colors.inkSoft, fontSize: 12, fontWeight: '600' },
-  time: { color: colors.inkSoft, fontSize: 11, fontWeight: '600' },
-  stopPill: { backgroundColor: colors.dangerSoft, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
-  stopPillText: { color: colors.danger, fontSize: 9, fontWeight: '800' },
-  unreadPill: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 5,
-    backgroundColor: crmBrand.fg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unreadPillText: { color: colors.textInverse, fontSize: 10, fontWeight: '800' },
   empty: { color: colors.inkSoft, fontSize: 13, fontWeight: '600', textAlign: 'center', padding: spacing.lg },
   pressed: { opacity: 0.6 },
   // Filter button lit up while filters are on, with their count (2026-10-07).

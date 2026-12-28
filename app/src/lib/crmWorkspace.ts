@@ -36,7 +36,7 @@ import { isServiceJob } from '@/lib/stages';
 import { supabase } from '@/lib/supabase';
 import { type Task } from '@/lib/tasks';
 import { type Customer } from '@/lib/types';
-import { personName } from '@/lib/staffNames';
+import { firstName, personName } from '@/lib/staffNames';
 
 const COMPANY = 'dc-solar';
 
@@ -178,12 +178,15 @@ export interface WorkspaceRecordsResult {
  * contact first so the person who just texted is at the top — the same rule
  * the inbox uses — with untouched records A–Z after.
  */
-export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
+export async function fetchWorkspaceRecords(
+  /** The threads, when the caller is loading them anyway (the Phone list). */
+  threadsLoading: Promise<CommsThread[]> = fetchThreads(),
+): Promise<WorkspaceRecordsResult> {
   const [customersRes, leads, jobsByCustomer, threads] = await Promise.all([
     fetchCrmCustomers(),
     fetchOpenLeads(),
     fetchJobsByCustomer(),
-    fetchThreads(),
+    threadsLoading,
   ]);
   if (customersRes.status !== 'ok') return { records: [], hasMoney: false, status: 'unavailable' };
 
@@ -287,6 +290,17 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
   });
 
   return { records, hasMoney: summaries.size > 0, status: 'ok' };
+}
+
+/** Who a record is assigned to: a lead's owner, or the rep on a customer's job. */
+export function recordOwner(
+  r: WorkspaceRecord,
+  reps: { email: string; name: string }[],
+): { label: string; assigned: boolean } | null {
+  const email = (r.kind === 'lead' ? r.lead?.assigned_to : r.currentJob?.sales_rep_email)?.toLowerCase();
+  if (!email) return r.kind === 'lead' ? { label: 'Unassigned', assigned: false } : null;
+  const name = reps.find((p) => p.email.toLowerCase() === email)?.name;
+  return { label: name ? firstName(name) : (personName(email) ?? email.split('@')[0]), assigned: true };
 }
 
 /** Case-insensitive match on name, tags, phone digits, email, address, job number. */

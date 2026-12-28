@@ -44,7 +44,7 @@ import { useRoleGate } from '@/lib/role';
  */
 
 const HIDDEN = ['/keypad', '/call', '/brochure', '/join', '/card-saved', '/set-password', '/sign-up'];
-/** Routes inside app/(tabs): the tab bar (constants/layout) is under them. */
+/** Routes inside app/(tabs): the tab bar (constants/layout) is under them. So is the Phone section's own bar (/phone/…). */
 const TAB_ROUTES = ['/', '/workspace', '/schedule', '/calendar', '/map', '/settings', '/more', '/pipeline', '/customers'];
 /** Screens with their own bar along the bottom: sit above it. */
 const BOTTOM_BARS: Record<string, number> = { '/assign-leads': 64 };
@@ -100,7 +100,7 @@ export function KeypadFab() {
   if (!showKeypad && !showMic) return null;
 
   const bottom =
-    (TAB_ROUTES.includes(pathname) ? tabBarHeight(insets.bottom) : insets.bottom + (BOTTOM_BARS[pathname] ?? 0)) + 14 + lift;
+    (TAB_ROUTES.includes(pathname) || pathname.startsWith('/phone') ? tabBarHeight(insets.bottom) : insets.bottom + (BOTTOM_BARS[pathname] ?? 0)) + 14 + lift;
   // The mic sits one slot above the keypad button when that shows.
   const micBottom = showKeypad ? bottom + SIZE + 12 : bottom;
 
