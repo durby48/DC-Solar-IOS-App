@@ -385,6 +385,9 @@ export const brandCycle = [
   { fg: colors.accentBrass, bg: colors.surfaceSunk },
 ] as const;
 
+/** A lead's form (2026-12-28, Devon): the question in black, their answer in green. */
+export const intakeColors = { question: '#111111', answer: colors.success } as const;
+
 /**
  * Ordered accent set for anything that needs "the next distinct color" —
  * stat tiles, ticker items, chart-ish rows. Cycle with index % length.

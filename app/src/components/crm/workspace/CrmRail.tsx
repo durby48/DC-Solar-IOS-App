@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { NavigationContext } from 'expo-router/react-navigation';
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import CustomersTab from '@/app/(tabs)/customers';
 import AssignLeadsScreen from '@/app/assign-leads';
@@ -24,7 +24,8 @@ import { itemsIn, type HubItem } from '@/lib/hub';
  * there is room for columns (≥ 760 px). "CRM workspace" is the usual list /
  * conversation / details; any other entry shows that screen in place, to the
  * right of the rail, and the rail highlights what is open. The bar collapses
- * to icons; both the choice and the collapse are remembered on the web.
+ * to icons, and opens over the page while the mouse is on it; both the choice
+ * and the collapse are remembered on the web.
  *
  * Embedded screens are the real route components. Several set their own
  * title with <Stack.Screen options> / navigation.setOptions — inside the
@@ -109,6 +110,11 @@ export function useCrmRail() {
   };
 }
 
+/** The menu slides on the web; native ignores CSS transitions. */
+const SLIDE = (
+  Platform.OS === 'web' ? { transitionProperty: 'width', transitionDuration: '140ms' } : null
+) as ViewStyle | null;
+
 export function CrmRail({
   section,
   collapsed,
@@ -121,51 +127,65 @@ export function CrmRail({
   onToggleCollapsed: () => void;
 }) {
   const items = useMemo(railItems, []);
+  // Collapsed, the mouse opens it (2026-12-28, Devon): the names slide out over
+  // the page, which stays where it is, and close again when the mouse leaves.
+  const [peek, setPeek] = useState(false);
+  const iconsOnly = collapsed && !peek;
   const entries: { key: string; title: string; icon: HubItem['icon'] }[] = [
     { key: WORKSPACE_SECTION, title: 'CRM workspace', icon: 'albums' },
     ...items.map((i) => ({ key: i.key, title: i.title, icon: i.icon })),
   ];
 
   return (
-    <View style={[styles.rail, collapsed && styles.railCollapsed]}>
-      <Pressable
-        onPress={onToggleCollapsed}
-        accessibilityRole="button"
-        accessibilityLabel={collapsed ? 'Expand the CRM menu' : 'Collapse the CRM menu'}
-        style={({ pressed }) => [styles.toggle, collapsed && styles.toggleCollapsed, pressed && styles.pressed]}>
-        <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={16} color={colors.brassOnDark} />
-        {collapsed ? null : <Text style={styles.toggleText}>CRM</Text>}
-      </Pressable>
-      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-        {entries.map((e, i) => {
-          const on = e.key === section;
-          return (
-            <View key={e.key}>
-              {i === 1 ? <View style={styles.divider} /> : null}
-              <Pressable
-                onPress={() => onSection(e.key)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={e.title}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                  styles.item,
-                  collapsed && styles.itemCollapsed,
-                  hovered && !on && styles.itemHover,
-                  on && styles.itemOn,
-                  pressed && styles.pressed,
-                ]}>
-                {on ? <View style={styles.marker} /> : null}
-                <Ionicons name={e.icon} size={17} color={on ? colors.brassOnDark : colors.textOnDarkSoft} />
-                {collapsed ? null : (
-                  <Text style={[styles.itemText, on && styles.itemTextOn]} numberOfLines={1}>
-                    {e.title}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          );
-        })}
-      </ScrollView>
+    <View
+      style={[styles.slot, collapsed && styles.slotCollapsed]}
+      onPointerEnter={(e) => {
+        if (e.nativeEvent.pointerType === 'mouse') setPeek(true);
+      }}
+      onPointerLeave={() => setPeek(false)}>
+      <View style={[styles.rail, SLIDE, iconsOnly && styles.railCollapsed, collapsed && peek && styles.railPeek]}>
+        <Pressable
+          onPress={() => {
+            setPeek(false);
+            onToggleCollapsed();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={collapsed ? 'Keep the CRM menu open' : 'Collapse the CRM menu'}
+          style={({ pressed }) => [styles.toggle, iconsOnly && styles.toggleCollapsed, pressed && styles.pressed]}>
+          <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={16} color={colors.brassOnDark} />
+          {iconsOnly ? null : <Text style={styles.toggleText}>CRM</Text>}
+        </Pressable>
+        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+          {entries.map((e, i) => {
+            const on = e.key === section;
+            return (
+              <View key={e.key}>
+                {i === 1 ? <View style={styles.divider} /> : null}
+                <Pressable
+                  onPress={() => onSection(e.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={e.title}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                    styles.item,
+                    iconsOnly && styles.itemCollapsed,
+                    hovered && !on && styles.itemHover,
+                    on && styles.itemOn,
+                    pressed && styles.pressed,
+                  ]}>
+                  {on ? <View style={styles.marker} /> : null}
+                  <Ionicons name={e.icon} size={17} color={on ? colors.brassOnDark : colors.textOnDarkSoft} />
+                  {iconsOnly ? null : (
+                    <Text style={[styles.itemText, on && styles.itemTextOn]} numberOfLines={1}>
+                      {e.title}
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+            );
+          })}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -221,12 +241,21 @@ export function CrmSectionPane({ section }: { section: string }) {
 }
 
 const styles = StyleSheet.create({
+  // The room the menu takes in the row. zIndex lets the open menu lie over the list.
+  slot: { width: 196, zIndex: 20 },
+  slotCollapsed: { width: 56 },
   rail: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    overflow: 'hidden',
     width: 196,
     backgroundColor: crmBrand.deep,
     paddingTop: spacing.sm,
   },
   railCollapsed: { width: 56 },
+  railPeek: { boxShadow: '6px 0 18px rgba(18, 51, 36, 0.28)' },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',

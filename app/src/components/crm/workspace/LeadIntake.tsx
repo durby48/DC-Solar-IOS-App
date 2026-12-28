@@ -3,11 +3,11 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, crmBrand, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, intakeColors, radii, spacing } from '@/constants/theme';
 import { convertLeadToCustomer } from '@/lib/crm';
 import { type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { getDocumentUrl } from '@/lib/data';
-import { parseIntake } from '@/lib/leadIntake';
+import { isInquiry, parseIntake } from '@/lib/leadIntake';
 import { fetchProjections, regenerateProjectionPdf, type Projection } from '@/lib/leads';
 import { viewDocument } from '@/lib/pdf';
 
@@ -29,11 +29,12 @@ function day(iso: string | null | undefined): string | null {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+/** `form`: a question off their form (black), and whether the answer is theirs (green). */
+function Row({ label, value, form = false, theirs = false }: { label: string; value: string; form?: boolean; theirs?: boolean }) {
   return (
     <View style={styles.row}>
-      <Text style={styles.label}>{label}</Text>
-      <Text style={styles.value} selectable>
+      <Text style={[styles.label, form && styles.question]}>{label}</Text>
+      <Text style={[styles.value, form && styles.question, theirs && styles.answer]} selectable>
         {value}
       </Text>
     </View>
@@ -45,6 +46,7 @@ export function IntakeAnswers({ record, canEdit }: { record: WorkspaceRecord; ca
   const lead = record.lead;
   if (!lead) return null;
   const { answers, text } = parseIntake(lead.notes);
+  const inquiry = isInquiry(lead.notes);
   const received = day(lead.created_at);
   const consent = day(lead.sms_opt_in_at);
   return (
@@ -64,7 +66,7 @@ export function IntakeAnswers({ record, canEdit }: { record: WorkspaceRecord; ca
       {lead.source ? <Row label="Source" value={lead.source} /> : null}
       {received ? <Row label={lead.source_ref ? 'Received' : 'Added'} value={received} /> : null}
       {answers.map((a, i) => (
-        <Row key={`${i}:${a.question}`} label={a.question} value={a.answer} />
+        <Row key={`${i}:${a.question}`} label={a.question} value={a.answer} form={inquiry} theirs={inquiry && a.theirs} />
       ))}
       {text.map((t, i) => (
         <Text key={i} style={styles.text} selectable>
@@ -225,6 +227,8 @@ const styles = StyleSheet.create({
   row: { gap: 1 },
   label: { color: colors.textMuted, fontSize: 11, fontWeight: '600', lineHeight: 15 },
   value: { color: colors.ink, fontSize: 14, fontWeight: '600', lineHeight: 19 },
+  question: { color: intakeColors.question },
+  answer: { color: intakeColors.answer },
   text: { color: colors.ink, fontSize: 13, fontWeight: '500', lineHeight: 18 },
   muted: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   projection: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, minHeight: 30 },

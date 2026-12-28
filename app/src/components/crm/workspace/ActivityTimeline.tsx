@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
+import { IntakeText } from '@/components/crm/IntakeText';
 import { colors, radii, spacing } from '@/constants/theme';
 import { groupByDay, type ActivityEvent, type ActivityKind } from '@/lib/crmWorkspace';
 
@@ -80,9 +81,7 @@ export function ActivityTimeline({
                 <Text style={styles.time}>{clock(item.at)}</Text>
               </View>
               {item.detail ? (
-                <Text style={styles.detail} numberOfLines={3}>
-                  {item.detail}
-                </Text>
+                <IntakeText body={item.detail} style={styles.detail} numberOfLines={3} />
               ) : null}
             </View>
           </>

@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 
+import { IntakeText } from '@/components/crm/IntakeText';
 import { Conversation } from '@/components/comms/Conversation';
 import { CustomerContacts } from '@/components/contacts/CustomerContacts';
 import { CustomerAvatar } from '@/components/CustomerAvatar';
@@ -1719,7 +1720,7 @@ export default function CustomerDetailScreen() {
                   </View>
                 </>
               ) : (
-                <Text style={styles.bodyText}>{note.body}</Text>
+                <IntakeText body={note.body} style={styles.bodyText} />
               )}
               {confirmDeleteNoteId === note.id ? (
                 <Text style={styles.confirmHint}>Tap the trash again to delete.</Text>

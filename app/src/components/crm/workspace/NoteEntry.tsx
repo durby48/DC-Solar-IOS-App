@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { IntakeText } from '@/components/crm/IntakeText';
 import { colors, radii, spacing } from '@/constants/theme';
 import { deleteCustomerNote, updateCustomerNote, type CustomerNote } from '@/lib/crm';
 import { personName } from '@/lib/staffNames';
@@ -89,9 +90,7 @@ export function NoteEntry({
           placeholderTextColor={colors.inkSoft}
         />
       ) : (
-        <Text style={styles.body} selectable>
-          {note.body}
-        </Text>
+        <IntakeText body={note.body} style={styles.body} />
       )}
 
       <View style={styles.footer}>
