@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Pill } from '@/components/ui';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { PanelSection } from '@/components/crm/workspace/PanelSection';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { type CustomerJob } from '@/lib/crm';
 import { updateJobStage } from '@/lib/jobs';
 import { STAGE_COLORS, isStage, stagesForJob, type Stage } from '@/lib/stages';
@@ -59,7 +60,7 @@ export function StagePillControl({
   const [error, setError] = useState<string | null>(null);
 
   const stage = isStage(job.stage) ? job.stage : null;
-  const pill = stage ? STAGE_COLORS[stage] : { bg: colors.slateSoft, fg: colors.slateDeep };
+  const pill = stage ? STAGE_COLORS[stage] : { bg: colors.surfaceSunk, fg: colors.inkSoft };
   const editable = canEdit && !job.is_internal;
 
   const move = async (next: Stage) => {
@@ -141,19 +142,18 @@ export function CurrentJobCard({
   const label = job.job_number ?? job.name;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.head}>
-        <Text style={styles.eyebrow}>Current job</Text>
+    <PanelSection
+      title="Current job"
+      right={
         <Pressable
           onPress={() => router.push({ pathname: '/job/[id]', params: { id: job.id } })}
           hitSlop={6}
           accessibilityLabel="Open job"
           style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
           <Text style={styles.openText}>Open</Text>
-          <Ionicons name="chevron-forward" size={13} color={hubColors.crm.fg} />
+          <Ionicons name="chevron-forward" size={13} color={crmBrand.fg} />
         </Pressable>
-      </View>
-
+      }>
       <Text style={styles.title} numberOfLines={1}>
         {label}
         {job.name && job.name !== label ? <Text style={styles.titleName}> · {job.name}</Text> : null}
@@ -178,23 +178,13 @@ export function CurrentJobCard({
           </Text>
         </View>
       </View>
-    </View>
+    </PanelSection>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.xs + 2,
-    borderLeftWidth: 3,
-    borderLeftColor: hubColors.crm.fg,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eyebrow: { color: hubColors.crm.fg, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
   open: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  openText: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '800' },
+  openText: { color: crmBrand.fg, fontSize: 12, fontWeight: '800' },
   title: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   titleName: { color: colors.inkSoft, fontWeight: '600', fontSize: 13 },
   address: { color: colors.inkSoft, fontSize: 12, fontWeight: '600', lineHeight: 16 },

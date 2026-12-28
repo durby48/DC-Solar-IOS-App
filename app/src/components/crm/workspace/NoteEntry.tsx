@@ -111,7 +111,7 @@ export function NoteEntry({
               hitSlop={6}
               accessibilityLabel="Edit note"
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-              <Ionicons name="create-outline" size={16} color={colors.ocean} />
+              <Ionicons name="create-outline" size={16} color={colors.olive} />
               <Text style={styles.actionText}>Edit</Text>
             </Pressable>
             <Pressable
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   meta: { flex: 1, minWidth: 160, color: colors.inkSoft, fontSize: 11, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: spacing.md },
   action: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  actionText: { color: colors.ocean, fontSize: 12, fontWeight: '800' },
+  actionText: { color: colors.olive, fontSize: 12, fontWeight: '800' },
   danger: { color: colors.danger },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm, flexWrap: 'wrap' },
   confirmText: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '700' },

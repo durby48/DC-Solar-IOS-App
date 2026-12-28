@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { formatMoney } from '@/lib/solar/finance';
 import { createProposal, fetchProposals, STATUS_LABEL, type NewProposalSource, type ProposalListItem } from '@/lib/solar/proposals';
@@ -90,10 +90,10 @@ export function RecordSolarProposals({ record, Section }: { record: WorkspaceRec
       title={`Solar proposals${rows?.length ? ` · ${rows.length}` : ''}`}
       right={
         <Pressable onPress={() => void create()} disabled={busy} hitSlop={6} accessibilityLabel="New solar proposal">
-          {busy ? <ActivityIndicator size="small" color={hubColors.crm.fg} /> : <Ionicons name="add-circle-outline" size={18} color={hubColors.crm.fg} />}
+          {busy ? <ActivityIndicator size="small" color={crmBrand.fg} /> : <Ionicons name="add-circle-outline" size={18} color={crmBrand.fg} />}
         </Pressable>
       }>
-      {rows === null ? <ActivityIndicator size="small" color={hubColors.crm.fg} /> : null}
+      {rows === null ? <ActivityIndicator size="small" color={crmBrand.fg} /> : null}
       {rows?.length === 0 ? (
         <Pressable onPress={() => void create()} disabled={busy} style={({ pressed }) => [styles.empty, pressed && styles.pressed]}>
           <Ionicons name="sunny-outline" size={16} color={colors.amber} />
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.pill },
   tagText: { fontSize: 11, fontWeight: '800' },
   empty: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
-  emptyText: { color: hubColors.crm.fg, fontSize: 13, fontWeight: '700' },
+  emptyText: { color: crmBrand.fg, fontSize: 13, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 12, fontWeight: '700' },
   pressed: { opacity: 0.6 },
 });

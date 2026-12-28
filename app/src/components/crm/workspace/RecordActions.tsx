@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ADMIN_STATUSES, SALES_STATUSES, SALES_STATUS_LABEL } from '@/components/crm/workspace/DetailPanel';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { convertLeadToCustomer, type CustomerJob } from '@/lib/crm';
 import { rememberCallPerson, scriptPersonOf } from '@/lib/callScript';
 import { LEAD_STATUS_LABEL, type WorkspaceRecord } from '@/lib/crmWorkspace';
@@ -108,12 +108,12 @@ export function RecordActionBar({ actions, bottomInset = 0 }: { actions: RecordA
           style={({ pressed }) => [styles.barButton, pressed && styles.pressed]}>
           <View style={[styles.barIcon, a.primary && styles.barIconPrimary, a.disabled && styles.barIconMuted]}>
             {a.busy ? (
-              <ActivityIndicator size="small" color={a.primary ? colors.textOnAction : hubColors.crm.fg} />
+              <ActivityIndicator size="small" color={a.primary ? colors.textOnAction : crmBrand.fg} />
             ) : (
               <Ionicons
                 name={a.icon}
                 size={19}
-                color={a.disabled ? colors.inkSoft : a.primary ? colors.textOnAction : hubColors.crm.fg}
+                color={a.disabled ? colors.inkSoft : a.primary ? colors.textOnAction : crmBrand.fg}
               />
             )}
           </View>
@@ -158,7 +158,7 @@ export function SheetRow({
       </Text>
       {hint ? <Text style={styles.sheetHint}>{hint}</Text> : null}
       {busy ? (
-        <ActivityIndicator size="small" color={hubColors.crm.fg} />
+        <ActivityIndicator size="small" color={crmBrand.fg} />
       ) : selected ? (
         <Ionicons name="checkmark" size={18} color={colors.olive} />
       ) : null}
@@ -176,8 +176,8 @@ export function stageChipOf(
     const st = record.lead.status;
     return {
       label: (isSales ? SALES_STATUS_LABEL[st] : undefined) ?? LEAD_STATUS_LABEL[st] ?? st,
-      bg: hubColors.crm.bg,
-      fg: hubColors.crm.deep,
+      bg: crmBrand.bg,
+      fg: crmBrand.deep,
       // Always opens: the sheet shows the visit-driven statuses as "auto".
       editable: true,
     };
@@ -186,7 +186,7 @@ export function stageChipOf(
   const lite = record.currentJob;
   if (!lite) return null;
   const stage = isStage(lite.stage) ? lite.stage : null;
-  const c = stage ? STAGE_COLORS[stage] : { bg: colors.slateSoft, fg: colors.slateDeep };
+  const c = stage ? STAGE_COLORS[stage] : { bg: colors.surfaceSunk, fg: colors.inkSoft };
   return {
     label: stage ?? lite.status ?? 'No stage',
     bg: c.bg,
@@ -336,10 +336,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: hubColors.crm.bg,
+    backgroundColor: crmBrand.bg,
   },
   barIconPrimary: { backgroundColor: colors.sun },
-  barIconMuted: { backgroundColor: colors.slateSoft },
+  barIconMuted: { backgroundColor: colors.surfaceSunk },
   barLabel: { color: colors.ink, fontSize: 11, fontWeight: '700' },
   barLabelMuted: { color: colors.inkSoft },
   sheetList: { gap: 2 },

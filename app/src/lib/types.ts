@@ -66,6 +66,9 @@ export interface Customer {
    * CRM keeps them out of the Customers lens and counts.
    */
   contact_type?: 'customer' | 'referral_network' | null;
+  /** CRM tags (2026-12-28). null = automatic, '' = none. See lib/crmTags.ts. */
+  tag_type?: string | null;
+  tag_service?: string | null;
   /** Referral partners: the business they represent. */
   business_name?: string | null;
   /** Most recent hail ≥ 1 in within 3 mi (storm coverage, 2026-10-09). */

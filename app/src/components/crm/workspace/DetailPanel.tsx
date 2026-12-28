@@ -9,14 +9,18 @@ import { CurrentJobCard, StagePillControl } from '@/components/crm/workspace/Cur
 import { BookVisitForm, VisitCard } from '@/components/crm/workspace/ServiceVisit';
 import { RecordMiniMap } from '@/components/map/RecordMiniMap';
 import { RecordSolarProposals } from '@/components/solar/RecordSolarProposals';
+import { IntakeAnswers, LeadConversion } from '@/components/crm/workspace/LeadIntake';
+import { openPanel, PanelSection } from '@/components/crm/workspace/PanelSection';
+import { RecordTags } from '@/components/crm/workspace/RecordTags';
 import { FieldMenuRow, FieldSelect } from '@/components/crm/workspace/FieldSelect';
 import { ScriptPanel } from '@/components/crm/workspace/ScriptPanel';
 import { TaskComposer } from '@/components/crm/workspace/TaskComposer';
 import { TaskItem } from '@/components/crm/workspace/TaskItem';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { type Assignment } from '@/lib/assignments';
 import { formatPhone } from '@/lib/comms';
 import { updateCustomer, type CustomerFinanceRow, type CustomerJob } from '@/lib/crm';
+import { type CrmTag } from '@/lib/crmTags';
 import { LEAD_STATUS_LABEL, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { planSummary } from '@/lib/servicePlans';
 import { type CustomerDocument } from '@/lib/customers';
@@ -36,7 +40,7 @@ import {
   type LeadStatus,
 } from '@/lib/sales';
 import { type Task } from '@/lib/tasks';
-import { firstName } from '@/lib/staffNames';
+import { firstName, personName } from '@/lib/staffNames';
 import { lastHailLabel } from '@/lib/storms';
 
 /**
@@ -88,7 +92,12 @@ const REQUIRED_FIELDS = [
  *
  * 2026-09-12: the "Other jobs" rows carry the same live stage control as the
  * current job (`StagePillControl`), so every job on the record can be moved
- * from here. Section actions take the CRM hub's purple.
+ * from here.
+ *
+ * 2026-12-28 (Devon): every section is a drop-down (`PanelSection`), the two
+ * CRM tags sit on top (`RecordTags`), and the lead's intake form, projections
+ * and Convert live in the Lead section (`LeadIntake`) instead of on a page
+ * behind an arrow.
  */
 
 function money(amount: number): string {
@@ -100,18 +109,6 @@ function shortDate(iso: string | null): string {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   if (!y || !m || !d) return iso;
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {right}
-      </View>
-      {children}
-    </View>
-  );
 }
 
 function Fact({ label, value, muted }: { label: string; value: string | null | undefined; muted?: boolean }) {
@@ -138,6 +135,9 @@ export function DetailPanel({
   appointments,
   myEmail,
   canEditStage = false,
+  tags,
+  onTagCreated,
+  onConverted,
   onChanged,
   onTasksChanged,
   onAppointmentsChanged,
@@ -157,6 +157,11 @@ export function DetailPanel({
   myEmail: string | null;
   /** Admins may move the current job's stage from here. */
   canEditStage?: boolean;
+  /** The CRM tag pick list (2026-12-28). */
+  tags: CrmTag[];
+  onTagCreated: (tag: CrmTag) => void;
+  /** The lead became this customer. */
+  onConverted: (customerId: string) => void;
   onChanged: () => void;
   onTasksChanged: () => void;
   onAppointmentsChanged: () => void;
@@ -316,7 +321,7 @@ export function DetailPanel({
   const docs = finance.filter((f) => f.document_path);
   const summary = record.summary;
   const rep = record.lead?.assigned_to ?? null;
-  const repName = rep ? (reps.find((r) => r.email.toLowerCase() === rep.toLowerCase())?.name ?? rep) : null;
+  const repName = rep ? (reps.find((r) => r.email.toLowerCase() === rep.toLowerCase())?.name ?? personName(rep) ?? rep) : null;
   const openTasks = tasks.filter((t) => !t.done_at);
   const doneTasks = tasks.filter((t) => t.done_at);
   // Local calendar day, not UTC: after ~7 PM in Kansas City the UTC date is
@@ -338,20 +343,36 @@ export function DetailPanel({
       automaticallyAdjustKeyboardInsets>
       {onClose ? (
         <Pressable onPress={onClose} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-          <Ionicons name="chevron-back" size={16} color={hubColors.crm.fg} />
+          <Ionicons name="chevron-back" size={16} color={crmBrand.fg} />
           <Text style={styles.closeText}>Back to conversation</Text>
         </Pressable>
       ) : null}
 
+      <RecordTags
+        record={record}
+        tags={tags}
+        // Customers are the admins' to edit; a lead is its rep's too (RLS).
+        canEdit={record.kind === 'lead' || role?.isAdmin === true}
+        canCreate={canAssign}
+        onChanged={onChanged}
+        onTagCreated={onTagCreated}
+      />
+
       {/* The call script (2026-10-12): one switch, filled in for this record. */}
       {record.kind === 'lead' || isSales ? <ScriptPanel record={record} /> : null}
 
-      <Section
+      <PanelSection
         title="Contact"
         right={
           editing || (isSales && record.kind === 'customer') ? null : (
-            <Pressable onPress={() => setEditing(true)} hitSlop={6} accessibilityLabel="Edit contact">
-              <Ionicons name="create-outline" size={16} color={hubColors.crm.fg} />
+            <Pressable
+              onPress={() => {
+                openPanel('contact');
+                setEditing(true);
+              }}
+              hitSlop={6}
+              accessibilityLabel="Edit contact">
+              <Ionicons name="create-outline" size={16} color={crmBrand.fg} />
             </Pressable>
           )
         }>
@@ -412,23 +433,27 @@ export function DetailPanel({
             {error ? <Text style={styles.error}>{error}</Text> : null}
           </>
         )}
-      </Section>
+      </PanelSection>
 
       {record.kind === 'customer' && !isSales ? (
         // The OTHER people on the record — a contractor's PM, office, site
         // lead (2026-09-12). The customer's own phone/email stay above; these
         // are additional. Loads its own rows; admin actions checked inside.
-        <View style={styles.section}>
-          <CustomerContacts customerId={record.id} customerName={record.name} isAdmin={role?.isAdmin === true} />
-        </View>
+        <CustomerContacts
+          customerId={record.id}
+          customerName={record.name}
+          isAdmin={role?.isAdmin === true}
+          Section={PanelSection}
+          onAction={() => openPanel('contacts')}
+        />
       ) : null}
 
       {record.kind === 'lead' && record.lead ? (
-        <Section title="Lead">
-          {/* Dropdowns (2026-10-12, Devon): Lead, Temperature, Type, Panels. */}
+        <PanelSection title="Lead">
+          {/* Dropdowns (2026-10-12, Devon): Status, Temperature, Property, Panels. */}
           <View style={styles.fields}>
             <FieldSelect
-              label="Lead"
+              label="Status"
               value={record.lead.status}
               open={openField === 'status'}
               onToggle={() => setOpenField((o) => (o === 'status' ? null : 'status'))}
@@ -465,7 +490,7 @@ export function DetailPanel({
               }}
             />
             <FieldSelect
-              label="Type"
+              label="Property"
               value={record.lead.is_commercial ? 'business' : 'home'}
               open={openField === 'type'}
               onToggle={() => setOpenField((o) => (o === 'type' ? null : 'type'))}
@@ -582,7 +607,6 @@ export function DetailPanel({
             )
           ) : null}
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-          <Fact label="Source" value={record.lead.source} />
           {isSales ? null : (
             <Fact label="Estimated value" value={record.lead.estimated_value != null ? money(record.lead.estimated_value) : null} />
           )}
@@ -620,10 +644,8 @@ export function DetailPanel({
           {record.lead.lost_reason ? (
             <Fact label="Not interested because" value={record.lead.lost_reason} />
           ) : null}
-          {record.lead.sms_opt_in_at ? (
-            <Fact label="SMS consent" value={`Opted in ${shortDate(record.lead.sms_opt_in_at)} · ${record.lead.sms_opt_in_source?.split('@')[0] ?? 'form'}`} />
-          ) : null}
-          <Fact label={record.lead.source_ref ? 'Received' : 'Created'} value={shortDate(record.lead.created_at)} muted />
+          <IntakeAnswers record={record} canEdit={role?.isAdmin === true} />
+          {role?.isAdmin ? <LeadConversion record={record} onConverted={onConverted} /> : null}
           {(() => {
             // Who may remove (mirrors remove_leads()): admins, the manager;
             // a rep only a lead they added by hand.
@@ -661,7 +683,7 @@ export function DetailPanel({
               </Pressable>
             );
           })()}
-        </Section>
+        </PanelSection>
       ) : null}
 
       {isSales ? null : record.kind === 'customer' && currentJob ? (
@@ -673,22 +695,22 @@ export function DetailPanel({
           onChanged={onChanged}
         />
       ) : record.kind === 'customer' ? (
-        <Section
+        <PanelSection
           title="Jobs"
           right={
             <Pressable
               onPress={() => router.push({ pathname: '/job-editor', params: { customerId: record.id } } as never)}
               hitSlop={6}
               accessibilityLabel="New job">
-              <Ionicons name="add-circle-outline" size={18} color={hubColors.crm.fg} />
+              <Ionicons name="add-circle-outline" size={18} color={crmBrand.fg} />
             </Pressable>
           }>
           <Text style={styles.factMuted}>No jobs yet.</Text>
-        </Section>
+        </PanelSection>
       ) : null}
 
       {!isSales && record.kind === 'customer' && hasMoney && summary ? (
-        <Section title="Money">
+        <PanelSection title="Money">
           <View style={styles.moneyRow}>
             <View style={styles.moneyCell}>
               <Text style={styles.moneyValue}>{money(summary.invoiced)}</Text>
@@ -703,15 +725,15 @@ export function DetailPanel({
               <Text style={styles.moneyLabel}>Balance</Text>
             </View>
           </View>
-        </Section>
+        </PanelSection>
       ) : null}
 
       {record.kind === 'lead' ? (
-        <Section
+        <PanelSection
           title={`Appointments${upcomingAppts.length ? ` · ${upcomingAppts.length}` : ''}`}
           right={
-            <Pressable onPress={() => setAddingAppt((v) => !v)} hitSlop={6} accessibilityLabel={addingAppt ? 'Cancel new appointment' : 'New appointment'}>
-              <Ionicons name={addingAppt ? 'close-circle-outline' : 'add-circle-outline'} size={18} color={hubColors.crm.fg} />
+            <Pressable onPress={() => { openPanel('appointments'); setAddingAppt((v) => !v); }} hitSlop={6} accessibilityLabel={addingAppt ? 'Cancel new appointment' : 'New appointment'}>
+              <Ionicons name={addingAppt ? 'close-circle-outline' : 'add-circle-outline'} size={18} color={crmBrand.fg} />
             </Pressable>
           }>
           {addingAppt ? (
@@ -739,14 +761,14 @@ export function DetailPanel({
             </Pressable>
           ) : null}
           {showPastAppts ? pastAppts.slice(0, 10).map((a) => <AppointmentItem key={a.id} appointment={a} reps={reps} onChanged={onAppointmentsChanged} />) : null}
-        </Section>
+        </PanelSection>
       ) : null}
 
-      <Section
+      <PanelSection
         title={`Tasks${openTasks.length ? ` · ${openTasks.length}` : ''}`}
         right={
-          <Pressable onPress={() => setAddingTask((v) => !v)} hitSlop={6} accessibilityLabel={addingTask ? 'Cancel new task' : 'New task'}>
-            <Ionicons name={addingTask ? 'close-circle-outline' : 'add-circle-outline'} size={18} color={hubColors.crm.fg} />
+          <Pressable onPress={() => { openPanel('tasks'); setAddingTask((v) => !v); }} hitSlop={6} accessibilityLabel={addingTask ? 'Cancel new task' : 'New task'}>
+            <Ionicons name={addingTask ? 'close-circle-outline' : 'add-circle-outline'} size={18} color={crmBrand.fg} />
           </Pressable>
         }>
         {addingTask ? (
@@ -775,17 +797,17 @@ export function DetailPanel({
           </Pressable>
         ) : null}
         {showDoneTasks ? doneTasks.slice(0, 10).map((t) => <TaskItem key={t.id} task={t} reps={reps} onChanged={onTasksChanged} />) : null}
-      </Section>
+      </PanelSection>
 
       {!isSales && record.kind === 'customer' && currentJob ? (
-        <Section
+        <PanelSection
           title={otherJobs.length ? `Other jobs · ${otherJobs.length}` : 'Jobs'}
           right={
             <Pressable
               onPress={() => router.push({ pathname: '/job-editor', params: { customerId: record.id } } as never)}
               hitSlop={6}
               accessibilityLabel="New job">
-              <Ionicons name="add-circle-outline" size={18} color={hubColors.crm.fg} />
+              <Ionicons name="add-circle-outline" size={18} color={crmBrand.fg} />
             </Pressable>
           }>
           {otherJobs.length === 0 ? <Text style={styles.factMuted}>Just the one.</Text> : null}
@@ -818,21 +840,21 @@ export function DetailPanel({
               <Text style={styles.linkText}>{showAllJobs ? 'Show fewer' : `Show all ${otherJobs.length}`}</Text>
             </Pressable>
           ) : null}
-        </Section>
+        </PanelSection>
       ) : null}
 
       {/* Solar proposals (2026-12-14): admins and sales; RLS picks the rows. */}
-      {role?.isAdmin || isSales ? <RecordSolarProposals record={record} Section={Section} /> : null}
+      {role?.isAdmin || isSales ? <RecordSolarProposals record={record} Section={PanelSection} /> : null}
 
       {record.kind === 'customer' && !isSales ? (
-        <Section
+        <PanelSection
           title={`Files${docs.length + documents.length ? ` · ${docs.length + documents.length}` : ''}`}
           right={
             <Pressable
               onPress={() => router.push({ pathname: '/crm/[id]', params: { id: record.id, segment: 'documents' } })}
               hitSlop={6}
               accessibilityLabel="All documents">
-              <Ionicons name="open-outline" size={15} color={hubColors.crm.fg} />
+              <Ionicons name="open-outline" size={15} color={crmBrand.fg} />
             </Pressable>
           }>
           {docs.length + documents.length === 0 ? (
@@ -857,7 +879,7 @@ export function DetailPanel({
               ))}
             </>
           )}
-        </Section>
+        </PanelSection>
       ) : null}
 
       {/* Where it is (2026-10-09): a satellite picture with a pin; a tap opens
@@ -868,7 +890,7 @@ export function DetailPanel({
         const lng = (src as { lng?: number | null } | null)?.lng;
         if (lat == null || lng == null) return null;
         return (
-          <Section title="Map">
+          <PanelSection title="Map">
             {(() => {
               const hail = lastHailLabel(
                 (src as { last_hail_at?: string | null } | null)?.last_hail_at,
@@ -883,7 +905,7 @@ export function DetailPanel({
               approx={(src as { geocode_status?: string | null } | null)?.geocode_status === 'approx'}
               onOpen={() => router.push({ pathname: '/lead-map', params: { focus: record.key } } as never)}
             />
-          </Section>
+          </PanelSection>
         );
       })()}
     </ScrollView>
@@ -892,17 +914,14 @@ export function DetailPanel({
 
 const styles = StyleSheet.create({
   column: { flex: 1, backgroundColor: colors.canvas },
-  content: { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl },
+  content: { padding: spacing.sm + 4, gap: spacing.sm, paddingBottom: spacing.xxl },
   close: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  closeText: { color: hubColors.crm.fg, fontSize: 13, fontWeight: '700' },
-  section: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md, gap: spacing.sm },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: { color: colors.inkSoft, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  closeText: { color: crmBrand.fg, fontSize: 13, fontWeight: '700' },
   fact: { gap: 2 },
   factLabel: { color: colors.inkSoft, fontSize: 11, fontWeight: '600' },
   factValue: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   factMuted: { color: colors.inkSoft, fontWeight: '500', fontSize: 13 },
-  warn: { color: colors.coralDeep, fontSize: 12, fontWeight: '700' },
+  warn: { color: colors.danger, fontSize: 12, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 12, fontWeight: '700' },
   form: { gap: spacing.sm },
   input: {
@@ -968,11 +987,11 @@ const styles = StyleSheet.create({
   moneyRow: { flexDirection: 'row', gap: spacing.sm },
   moneyCell: { flex: 1, backgroundColor: colors.canvas, borderRadius: radii.sm, padding: spacing.sm, gap: 2 },
   moneyValue: { color: colors.ink, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  moneyDue: { color: colors.coralDeep },
+  moneyDue: { color: colors.danger },
   moneyLabel: { color: colors.inkSoft, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
   file: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   fileText: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '600' },
-  linkText: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '700' },
+  linkText: { color: crmBrand.fg, fontSize: 12, fontWeight: '700' },
   pressed: { opacity: 0.6 },
   takeIt: { alignSelf: 'flex-start', paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radii.pill, backgroundColor: colors.sun, marginBottom: 4 },
   takeItText: { color: colors.textOnAction, fontSize: 12, fontWeight: '800' },

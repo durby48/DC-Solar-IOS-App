@@ -360,6 +360,32 @@ export const hubColors: Record<HubKey, { fg: string; bg: string; deep: string; g
 };
 
 /**
+ * The CRM workspace's palette (2026-12-28, Devon: "use the DC Solar branded
+ * coloring"). Evergreen leads, gold is what you tap or have selected, cream is
+ * the page, sage and brass are the supporting tints. Same shape as a
+ * `hubColors` entry, so workspace components take it in place of
+ * `hubColors.crm` (the oxblood tile colour, which stays on the Home hub).
+ */
+export const crmBrand = {
+  /** Evergreen: icons, links, the selected edge, a filled chip under white. */
+  fg: colors.olive,
+  /** Pale green fill; put `deep` text on it. */
+  bg: colors.oliveSoft,
+  /** Skyline: text on `bg`, and the darkest ground. */
+  deep: colors.oliveDeep,
+  ground: colors.oliveGround,
+} as const;
+
+/** Brand-only avatar tints for the workspace (initials on a pale fill). */
+export const brandCycle = [
+  { fg: colors.olive, bg: colors.oliveSoft },
+  { fg: colors.amberDeep, bg: colors.sunLight },
+  { fg: colors.sageDeep, bg: colors.sageSoft },
+  { fg: colors.oliveDeep, bg: '#D3E0CF' },
+  { fg: colors.accentBrass, bg: colors.surfaceSunk },
+] as const;
+
+/**
  * Ordered accent set for anything that needs "the next distinct color" —
  * stat tiles, ticker items, chart-ish rows. Cycle with index % length.
  */

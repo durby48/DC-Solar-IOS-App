@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 
 import { composeRouteParams } from '@/components/email';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { bareSubject, isOurAddress, type RecordEmailResult } from '@/lib/crmEmail';
 import { type WorkspaceRecord } from '@/lib/crmWorkspace';
 import {
@@ -261,7 +261,7 @@ export function EmailPane({
   if (email === null) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={hubColors.crm.fg} />
+        <ActivityIndicator color={crmBrand.fg} />
         <Text style={styles.muted}>Looking for email with {record.name}…</Text>
       </View>
     );
@@ -311,7 +311,7 @@ export function EmailPane({
         keyboardVerticalOffset={Platform.OS === 'ios' ? measuredTop : 0}>
         <View style={styles.bar}>
           <Pressable onPress={back} hitSlop={8} style={styles.barButton}>
-            <Ionicons name="chevron-back" size={16} color={hubColors.crm.fg} />
+            <Ionicons name="chevron-back" size={16} color={crmBrand.fg} />
             <Text style={styles.barButtonText}>Threads</Text>
           </Pressable>
           <Text style={styles.barTitle} numberOfLines={1}>
@@ -324,7 +324,7 @@ export function EmailPane({
               </Pressable>
               <Pressable onPress={() => void toggleArchive()} hitSlop={8} accessibilityLabel={thread.inInbox ? 'Archive' : 'Move to Inbox'} disabled={busyAction !== null}>
                 {busyAction === 'archive' ? (
-                  <ActivityIndicator size="small" color={hubColors.crm.fg} />
+                  <ActivityIndicator size="small" color={crmBrand.fg} />
                 ) : (
                   <Ionicons name={thread.inInbox ? 'archive-outline' : 'mail-open-outline'} size={16} color={colors.inkSoft} />
                 )}
@@ -332,12 +332,12 @@ export function EmailPane({
             </>
           ) : null}
           <Pressable onPress={() => void openInGmail(gmailThreadUrl(view.id))} hitSlop={8} accessibilityLabel="Open in Gmail">
-            <Ionicons name="open-outline" size={16} color={hubColors.crm.fg} />
+            <Ionicons name="open-outline" size={16} color={crmBrand.fg} />
           </Pressable>
         </View>
         {threadLoading && !thread ? (
           <View style={styles.center}>
-            <ActivityIndicator color={hubColors.crm.fg} />
+            <ActivityIndicator color={crmBrand.fg} />
           </View>
         ) : threadError && !thread ? (
           <View style={styles.center}>
@@ -377,9 +377,9 @@ export function EmailPane({
                           disabled={busyAttachment === a.attachmentId}
                           style={({ pressed }) => [styles.attachment, pressed && styles.pressed]}>
                           {busyAttachment === a.attachmentId ? (
-                            <ActivityIndicator size="small" color={hubColors.crm.fg} />
+                            <ActivityIndicator size="small" color={crmBrand.fg} />
                           ) : (
-                            <Ionicons name={a.mimeType.startsWith('image/') ? 'image-outline' : 'document-attach-outline'} size={14} color={hubColors.crm.fg} />
+                            <Ionicons name={a.mimeType.startsWith('image/') ? 'image-outline' : 'document-attach-outline'} size={14} color={crmBrand.fg} />
                           )}
                           <Text style={styles.attachmentText} numberOfLines={1}>
                             {a.filename}
@@ -508,10 +508,10 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   barButton: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  barButtonText: { color: hubColors.crm.fg, fontSize: 13, fontWeight: '700' },
+  barButtonText: { color: crmBrand.fg, fontSize: 13, fontWeight: '700' },
   barTitle: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '700' },
   mailbox: { color: colors.inkSoft, fontSize: 11, fontWeight: '600', maxWidth: 160 },
-  compose: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: hubColors.crm.fg, borderRadius: radii.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 5 },
+  compose: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: crmBrand.fg, borderRadius: radii.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 5 },
   composeText: { color: colors.textInverse, fontSize: 12, fontWeight: '800' },
   list: { paddingBottom: spacing.xl },
   row: {
@@ -524,9 +524,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
   },
-  rowPressed: { backgroundColor: hubColors.crm.bg },
+  rowPressed: { backgroundColor: crmBrand.bg },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6, backgroundColor: 'transparent' },
-  dotUnread: { backgroundColor: hubColors.crm.fg },
+  dotUnread: { backgroundColor: crmBrand.fg },
   rowBody: { flex: 1, gap: 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   rowSubject: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '600' },
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
   rowWho: { color: colors.ink, fontWeight: '700' },
   messages: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.lg },
   message: { borderRadius: radii.md, padding: spacing.sm + 2, gap: 4, maxWidth: '92%' },
-  messageOurs: { alignSelf: 'flex-end', backgroundColor: hubColors.crm.bg },
+  messageOurs: { alignSelf: 'flex-end', backgroundColor: crmBrand.bg },
   messageTheirs: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   messageHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   messageFrom: { flex: 1, color: colors.ink, fontSize: 12, fontWeight: '800' },
@@ -546,11 +546,11 @@ const styles = StyleSheet.create({
   messageBody: { color: colors.ink, fontSize: 13, fontWeight: '500', lineHeight: 19 },
   attachments: { gap: 4, marginTop: 4 },
   attachment: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.canvas, borderRadius: radii.sm, paddingHorizontal: spacing.sm, paddingVertical: 6 },
-  attachmentText: { flex: 1, color: hubColors.crm.fg, fontSize: 12, fontWeight: '700' },
+  attachmentText: { flex: 1, color: crmBrand.fg, fontSize: 12, fontWeight: '700' },
   replyBox: { padding: spacing.sm, gap: spacing.xs, backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   replyActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   replyLinks: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  link: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '800' },
+  link: { color: crmBrand.fg, fontSize: 12, fontWeight: '800' },
   input: {
     backgroundColor: colors.canvas,
     borderRadius: radii.sm,
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   replyInput: { minHeight: 64, maxHeight: 180, textAlignVertical: 'top' },
-  send: { backgroundColor: hubColors.crm.fg, borderRadius: radii.pill, paddingHorizontal: spacing.lg, paddingVertical: 7, minWidth: 80, alignItems: 'center' },
+  send: { backgroundColor: crmBrand.fg, borderRadius: radii.pill, paddingHorizontal: spacing.lg, paddingVertical: 7, minWidth: 80, alignItems: 'center' },
   sendText: { color: colors.textInverse, fontSize: 13, fontWeight: '800' },
   error: { flex: 1, color: colors.danger, fontSize: 12, fontWeight: '700' },
   sent: { flex: 1, color: colors.olive, fontSize: 12, fontWeight: '700' },

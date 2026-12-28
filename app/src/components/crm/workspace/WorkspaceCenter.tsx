@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { EditorSheet } from '@/components/contacts/EditorSheet';
@@ -22,7 +22,7 @@ import { ActivityTimeline } from '@/components/crm/workspace/ActivityTimeline';
 import { EmailPane } from '@/components/crm/workspace/EmailPane';
 import { NoteEntry } from '@/components/crm/workspace/NoteEntry';
 import { Conversation } from '@/components/comms/Conversation';
-import { colors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import {
   buildTemplateVars,
   formatPhone,
@@ -37,7 +37,8 @@ import { useRole } from '@/lib/role';
 import { useMyBrochureLink } from '@/lib/brochure';
 
 /**
- * The middle column: the relationship's communication, three ways.
+ * The middle column: the relationship's communication, three ways. Wide
+ * layouts show all three at once (2026-12-28); the phone keeps tabs.
  *
  *   Conversation — the existing SMS/call thread and composer
  *                  (`components/comms/Conversation`, the same component the
@@ -72,6 +73,33 @@ const ACTIVITY_GROUPS: { key: Exclude<ActivityFilter, 'all'>; label: string; kin
   { key: 'notes', label: 'Notes', kinds: ['note'] },
   { key: 'followups', label: 'Tasks & visits', kinds: ['task_added', 'task_done', 'appointment', 'lead_created', 'lead_status'] },
 ];
+
+/** One of the three boxes a wide layout shows at once: a title row over its pane. */
+function PaneBox({
+  title,
+  right,
+  grow,
+  minHeight = 0,
+  children,
+}: {
+  title: string;
+  right?: ReactNode;
+  grow: number;
+  minHeight?: number;
+  children: ReactNode;
+}) {
+  return (
+    <View style={[styles.box, { flex: grow, minHeight }]}>
+      <View style={styles.boxHead}>
+        <Text style={styles.boxTitle} numberOfLines={1} accessibilityRole="header">
+          {title}
+        </Text>
+        {right}
+      </View>
+      <View style={styles.boxBody}>{children}</View>
+    </View>
+  );
+}
 
 export function WorkspaceCenter({
   record,
@@ -186,6 +214,7 @@ export function WorkspaceCenter({
     return events.filter((e) => kinds.includes(e.kind));
   }, [events, activityFilter]);
   const emailCount = email?.status === 'ok' ? email.threads.length : 0;
+  const [centerWidth, setCenterWidth] = useState(700);
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -203,13 +232,7 @@ export function WorkspaceCenter({
     tech,
   });
 
-  const openRecord = () => {
-    if (record.kind === 'customer') {
-      router.push({ pathname: '/crm/[id]', params: { id: record.id } });
-    } else {
-      router.push({ pathname: '/leads/[id]', params: { id: record.id } } as never);
-    }
-  };
+  const openRecord = () => router.push({ pathname: '/crm/[id]', params: { id: record.id } });
 
   // Routing lives in RecordActions.placeRecordCall (shared with the list's
   // swipe actions): the in-app call screen — the company line, or the rep's
@@ -365,12 +388,14 @@ export function WorkspaceCenter({
           <Ionicons name="call" size={15} color={phone ? colors.textOnAction : colors.inkSoft} />
         </Pressable>
       )}
-      {isSales ? null : (
+      {/* A lead's page behind this arrow moved into the Lead section of the
+          right column (2026-12-28); a customer still has a full record. */}
+      {isSales || record.kind === 'lead' ? null : (
         <Pressable
           onPress={openRecord}
           accessibilityLabel="Open full record"
           style={({ pressed }) => [styles.headerButton, compact && styles.headerButtonLarge, styles.headerButtonSecondary, pressed && styles.pressed]}>
-          <Ionicons name="open-outline" size={compact ? 19 : 15} color={colors.ocean} />
+          <Ionicons name="open-outline" size={compact ? 19 : 15} color={crmBrand.fg} />
         </Pressable>
       )}
       {onOpenDetail ? (
@@ -378,7 +403,7 @@ export function WorkspaceCenter({
           onPress={onOpenDetail}
           accessibilityLabel="Details"
           style={({ pressed }) => [styles.headerButton, compact && styles.headerButtonLarge, styles.headerButtonSecondary, pressed && styles.pressed]}>
-          <Ionicons name="information-circle-outline" size={compact ? 22 : 17} color={colors.ocean} />
+          <Ionicons name="information-circle-outline" size={compact ? 22 : 17} color={crmBrand.fg} />
         </Pressable>
       ) : null}
     </View>
@@ -426,50 +451,27 @@ export function WorkspaceCenter({
         </View>
       ) : null}
     </View>
-  ) : (
-    <View style={styles.tabs}>
-      {(
-        [
-          ['conversation', 'Conversation'],
-          ['activity', `Activity${events.length ? ` ${events.length}` : ''}`],
-          ['notes', `Notes${notes.length ? ` ${notes.length}` : ''}`],
-        ] as [Pane, string][]
-      ).map(([key, label]) => (
+  ) : null;
+
+  // SMS | Email, on the Conversation pane's own title row (wide layouts).
+  const channelSwitch = isSales ? null : (
+    <View style={styles.channelSwitch} accessibilityRole="tablist">
+      {(['sms', 'email'] as Channel[]).map((c) => (
         <Pressable
-          key={key}
-          onPress={() => setPane(key)}
-          style={({ pressed }) => [styles.tab, pane === key && styles.tabActive, pressed && styles.pressed]}>
-          <Text style={[styles.tabText, pane === key && styles.tabTextActive]}>{label}</Text>
+          key={c}
+          onPress={() => setChannel(c)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: channel === c }}
+          style={({ pressed }) => [styles.channel, channel === c && styles.channelActive, pressed && styles.pressed]}>
+          <Text style={[styles.channelText, channel === c && styles.channelTextActive]}>
+            {c === 'sms' ? 'SMS' : `Email${emailCount ? ` ${emailCount}` : ''}`}
+          </Text>
         </Pressable>
       ))}
-      {pane === 'conversation' && !isSales ? (
-        <View style={styles.channelSwitch}>
-          <Pressable
-            onPress={() => setChannel('sms')}
-            style={[styles.channel, channel === 'sms' && styles.channelActive]}>
-            <Text style={[styles.channelText, channel === 'sms' && styles.channelTextActive]}>SMS</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setChannel('email')}
-            style={[styles.channel, channel === 'email' && styles.channelActive]}>
-            <Text style={[styles.channelText, channel === 'email' && styles.channelTextActive]}>
-              Email{emailCount ? ` ${emailCount}` : ''}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 
-  let body: React.ReactNode;
-  if (loading) {
-    body = (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.ocean} />
-      </View>
-    );
-  } else if (pane === 'conversation') {
-    body =
+  const conversationPane =
       channel === 'email' ? (
         <EmailPane
           key={record.key}
@@ -488,6 +490,7 @@ export function WorkspaceCenter({
       ) : (
         <Conversation
           key={record.key}
+          brand
           target={
             record.kind === 'customer'
               ? { customerId: record.id, phone }
@@ -512,23 +515,27 @@ export function WorkspaceCenter({
           }
         />
       );
-  } else if (pane === 'activity') {
-    const groups = ACTIVITY_GROUPS.filter((g) => (groupCounts.get(g.key) ?? 0) > 0);
-    body = (
+
+  const groups = ACTIVITY_GROUPS.filter((g) => (groupCounts.get(g.key) ?? 0) > 0);
+  const activityPane = (
       <View style={styles.activity}>
         {groups.length > 1 ? (
-          <View style={styles.filterRow}>
-            <Chip label={`All ${events.length}`} tone="ocean" selected={activityFilter === 'all'} onPress={() => setActivityFilter('all')} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterScroll}
+            contentContainerStyle={styles.filterRow}>
+            <Chip label={`All ${events.length}`} tone="olive" selected={activityFilter === 'all'} onPress={() => setActivityFilter('all')} />
             {groups.map((g) => (
               <Chip
                 key={g.key}
                 label={`${g.label} ${groupCounts.get(g.key) ?? 0}`}
-                tone="ocean"
+                tone="olive"
                 selected={activityFilter === g.key}
                 onPress={() => setActivityFilter(activityFilter === g.key ? 'all' : g.key)}
               />
             ))}
-          </View>
+          </ScrollView>
         ) : null}
         <ActivityTimeline
           events={filteredEvents}
@@ -546,9 +553,9 @@ export function WorkspaceCenter({
           }
         />
       </View>
-    );
-  } else {
-    body = (
+  );
+
+  const notesPane = (
       // iOS-only keyboard insets, as in DetailPanel: the iPhone app shows the
       // workspace to admins since 2026-10-05.
       <ScrollView
@@ -599,6 +606,66 @@ export function WorkspaceCenter({
         {notesAvailable && notes.length === 0 && !(record.kind === 'customer' && record.customer?.notes) ? (
           <Text style={styles.emptyBody}>No notes yet.</Text>
         ) : null}
+      </ScrollView>
+  );
+
+  // Wide layouts (2026-12-28, Devon: "see the conversation, activity and notes
+  // all at the same time"). The room is this column's own width, not the
+  // window's: the rail and the side columns take different amounts of it.
+  const arrangement = centerWidth >= 820 ? 'beside' : centerWidth >= 520 ? 'below' : 'stacked';
+  const conversationBox = (
+    <PaneBox title="Conversation" right={channelSwitch} grow={3} minHeight={arrangement === 'stacked' ? 340 : 0}>
+      {conversationPane}
+    </PaneBox>
+  );
+  const activityBox = (
+    <PaneBox title={`Activity${events.length ? ` · ${events.length}` : ''}`} grow={2} minHeight={arrangement === 'stacked' ? 240 : 0}>
+      {activityPane}
+    </PaneBox>
+  );
+  const notesBox = (
+    <PaneBox title={`Notes${notes.length ? ` · ${notes.length}` : ''}`} grow={2} minHeight={arrangement === 'stacked' ? 240 : 0}>
+      {notesPane}
+    </PaneBox>
+  );
+
+  let body: ReactNode;
+  if (loading) {
+    body = (
+      <View style={styles.center}>
+        <ActivityIndicator color={crmBrand.fg} />
+      </View>
+    );
+  } else if (compact) {
+    body = pane === 'conversation' ? conversationPane : pane === 'activity' ? activityPane : notesPane;
+  } else if (arrangement === 'beside') {
+    body = (
+      <View style={styles.beside}>
+        {conversationBox}
+        <View style={styles.sideStack}>
+          {activityBox}
+          {notesBox}
+        </View>
+      </View>
+    );
+  } else if (arrangement === 'below') {
+    body = (
+      <View style={styles.stack}>
+        {conversationBox}
+        <View style={styles.lowerRow}>
+          {activityBox}
+          {notesBox}
+        </View>
+      </View>
+    );
+  } else {
+    // One narrow column: each box keeps a usable height, and a short window
+    // scrolls the column instead of squeezing the messages out of it.
+    body = (
+      <ScrollView style={styles.flex} contentContainerStyle={styles.narrowStack}>
+        {conversationBox}
+        {activityBox}
+        {notesBox}
       </ScrollView>
     );
   }
@@ -689,7 +756,9 @@ export function WorkspaceCenter({
       {header}
       {callBanner}
       {tabs}
-      <View style={styles.paneBody}>{body}</View>
+      <View style={styles.paneBody} onLayout={(e) => setCenterWidth(Math.round(e.nativeEvent.layout.width))}>
+        {body}
+      </View>
       {compact ? <RecordActionBar actions={actions} /> : null}
       {sheets}
     </View>
@@ -699,13 +768,8 @@ export function WorkspaceCenter({
 const styles = StyleSheet.create({
   column: { flex: 1, backgroundColor: colors.cream },
   activity: { flex: 1 },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-  },
+  filterScroll: { flexGrow: 0 },
+  filterRow: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -727,7 +791,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerButtonSecondary: { backgroundColor: colors.skySoft },
+  headerButtonSecondary: { backgroundColor: crmBrand.bg },
   headerButtonLarge: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2 },
   stageChip: {
     alignSelf: 'flex-start',
@@ -775,23 +839,38 @@ const styles = StyleSheet.create({
   sheetPrimaryText: { color: colors.textOnAction, fontSize: 16, fontWeight: '800' },
   sheetSecondary: { minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
   sheetSecondaryText: { color: colors.inkSoft, fontSize: 15, fontWeight: '700' },
-  headerButtonMuted: { backgroundColor: colors.slateSoft },
-  tabs: {
+  headerButtonMuted: { backgroundColor: colors.surfaceSunk },
+  beside: { flex: 1, flexDirection: 'row', gap: spacing.sm, padding: spacing.sm },
+  sideStack: { flex: 2, minWidth: 0, gap: spacing.sm },
+  stack: { flex: 1, gap: spacing.sm, padding: spacing.sm },
+  flex: { flex: 1 },
+  narrowStack: { flexGrow: 1, gap: spacing.sm, padding: spacing.sm },
+  lowerRow: { flex: 2, flexDirection: 'row', gap: spacing.sm, minHeight: 0 },
+  // minWidth / minHeight 0 let a box shrink to its share so it scrolls inside.
+  box: {
+    minWidth: 0,
+    minHeight: 0,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.canvas,
+    overflow: 'hidden',
+  },
+  boxHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 40,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.sm,
+    backgroundColor: crmBrand.bg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderStrong,
   },
-  tab: { paddingHorizontal: spacing.sm + 2, paddingVertical: 6, borderRadius: radii.pill },
-  tabActive: { backgroundColor: colors.oliveSoft },
-  tabText: { color: colors.inkSoft, fontSize: 13, fontWeight: '700' },
-  tabTextActive: { color: colors.oliveDeep },
+  boxTitle: { flexShrink: 1, color: crmBrand.deep, fontSize: 14, fontWeight: '800' },
+  boxBody: { flex: 1, minHeight: 0 },
   channelSwitch: {
-    marginLeft: 'auto',
     flexDirection: 'row',
     backgroundColor: colors.canvas,
     borderRadius: radii.pill,
@@ -800,9 +879,9 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   channel: { paddingHorizontal: spacing.sm + 2, paddingVertical: 4, borderRadius: radii.pill },
-  channelActive: { backgroundColor: colors.surface },
+  channelActive: { backgroundColor: crmBrand.fg },
   channelText: { color: colors.inkSoft, fontSize: 12, fontWeight: '800' },
-  channelTextActive: { color: colors.ink },
+  channelTextActive: { color: colors.textInverse },
   paneBody: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.lg },
   emptyTitle: { color: colors.ink, fontSize: 15, fontWeight: '800', textAlign: 'center' },
@@ -823,7 +902,7 @@ const styles = StyleSheet.create({
   },
   noteActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   noteError: { color: colors.danger, fontSize: 12, fontWeight: '700' },
-  callNotice: { color: colors.coralDeep, fontSize: 12, fontWeight: '700', paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  callNotice: { color: colors.danger, fontSize: 12, fontWeight: '700', paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
   noteSave: { backgroundColor: colors.sun, borderRadius: radii.pill, paddingHorizontal: spacing.md, paddingVertical: 6, minWidth: 90, alignItems: 'center' },
   noteSaveText: { color: colors.textOnAction, fontSize: 13, fontWeight: '800' },
   noteCard: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md, gap: spacing.xs },

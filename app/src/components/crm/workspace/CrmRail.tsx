@@ -15,7 +15,7 @@ import ResourcesScreen from '@/app/resources/index';
 import SalesScreen from '@/app/sales';
 import StormReportsScreen from '@/app/storm-reports/index';
 import { Inbox } from '@/components/comms/Inbox';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { itemsIn, type HubItem } from '@/lib/hub';
 
 /**
@@ -133,7 +133,7 @@ export function CrmRail({
         accessibilityRole="button"
         accessibilityLabel={collapsed ? 'Expand the CRM menu' : 'Collapse the CRM menu'}
         style={({ pressed }) => [styles.toggle, collapsed && styles.toggleCollapsed, pressed && styles.pressed]}>
-        <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={16} color={colors.inkSoft} />
+        <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={16} color={colors.brassOnDark} />
         {collapsed ? null : <Text style={styles.toggleText}>CRM</Text>}
       </Pressable>
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
@@ -155,7 +155,7 @@ export function CrmRail({
                   pressed && styles.pressed,
                 ]}>
                 {on ? <View style={styles.marker} /> : null}
-                <Ionicons name={e.icon} size={17} color={on ? hubColors.crm.fg : colors.inkSoft} />
+                <Ionicons name={e.icon} size={17} color={on ? colors.brassOnDark : colors.textOnDarkSoft} />
                 {collapsed ? null : (
                   <Text style={[styles.itemText, on && styles.itemTextOn]} numberOfLines={1}>
                     {e.title}
@@ -198,7 +198,7 @@ export function CrmSectionPane({ section }: { section: string }) {
   return (
     <View style={styles.pane}>
       <View style={styles.paneHead}>
-        <Ionicons name={item.icon} size={16} color={hubColors.crm.fg} />
+        <Ionicons name={item.icon} size={16} color={crmBrand.fg} />
         <Text style={styles.paneTitle}>{item.title}</Text>
         {item.subtitle ? <Text style={styles.paneSub}>{item.subtitle}</Text> : null}
         <View style={styles.flex} />
@@ -208,7 +208,7 @@ export function CrmSectionPane({ section }: { section: string }) {
           accessibilityLabel={`Open ${item.title} full screen`}
           style={({ pressed }) => [styles.paneOpen, pressed && styles.pressed]}>
           <Text style={styles.paneOpenText}>Full screen</Text>
-          <Ionicons name="open-outline" size={13} color={hubColors.crm.fg} />
+          <Ionicons name="open-outline" size={13} color={crmBrand.fg} />
         </Pressable>
       </View>
       <View style={styles.paneBody}>
@@ -223,9 +223,7 @@ export function CrmSectionPane({ section }: { section: string }) {
 const styles = StyleSheet.create({
   rail: {
     width: 196,
-    backgroundColor: colors.surface,
-    borderRightWidth: 1,
-    borderRightColor: colors.line,
+    backgroundColor: crmBrand.deep,
     paddingTop: spacing.sm,
   },
   railCollapsed: { width: 56 },
@@ -240,9 +238,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
   },
   toggleCollapsed: { justifyContent: 'center', paddingHorizontal: 0 },
-  toggleText: { color: hubColors.crm.fg, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  toggleText: { color: colors.brassOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   list: { paddingHorizontal: spacing.sm, paddingBottom: spacing.lg, gap: 2 },
-  divider: { height: 1, backgroundColor: colors.line, marginVertical: spacing.xs, marginHorizontal: spacing.xs },
+  divider: { height: 1, backgroundColor: colors.oliveLine, marginVertical: spacing.xs, marginHorizontal: spacing.xs },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -253,9 +251,9 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   itemCollapsed: { justifyContent: 'center', paddingHorizontal: 0 },
-  itemHover: { backgroundColor: colors.canvas },
-  // The highlight: a soft CRM wash and a short accent bar on the left edge.
-  itemOn: { backgroundColor: hubColors.crm.bg },
+  itemHover: { backgroundColor: 'rgba(255,253,247,0.07)' },
+  // Skyline ground (2026-12-28); the open section lifts to evergreen with a gold bar.
+  itemOn: { backgroundColor: crmBrand.ground },
   marker: {
     position: 'absolute',
     left: 0,
@@ -263,10 +261,10 @@ const styles = StyleSheet.create({
     bottom: 7,
     width: 3,
     borderRadius: 2,
-    backgroundColor: hubColors.crm.fg,
+    backgroundColor: colors.sun,
   },
-  itemText: { flex: 1, color: colors.inkSoft, fontSize: 13, fontWeight: '600' },
-  itemTextOn: { color: colors.ink, fontWeight: '800' },
+  itemText: { flex: 1, color: colors.textOnDarkSoft, fontSize: 13, fontWeight: '600' },
+  itemTextOn: { color: colors.textOnDark, fontWeight: '800' },
   pressed: { opacity: 0.6 },
   flex: { flex: 1 },
   pane: { flex: 1, backgroundColor: colors.canvas },
@@ -283,6 +281,6 @@ const styles = StyleSheet.create({
   paneTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   paneSub: { color: colors.inkSoft, fontSize: 12, fontWeight: '600' },
   paneOpen: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  paneOpenText: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '700' },
+  paneOpenText: { color: crmBrand.fg, fontSize: 12, fontWeight: '700' },
   paneBody: { flex: 1 },
 });

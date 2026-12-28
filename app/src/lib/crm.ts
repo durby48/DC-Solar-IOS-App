@@ -31,6 +31,7 @@
  */
 
 import { type DocumentMeta } from '@/lib/documents';
+import { serviceFromSource } from '@/lib/crmTags';
 import { statusForStage } from '@/lib/stages';
 import { supabase } from '@/lib/supabase';
 import { type Customer } from '@/lib/types';
@@ -56,7 +57,7 @@ const UUID_RE = /^[0-9a-fA-F-]{36}$/;
  * Safe inside a PostgREST embed too: `select('*, customers(' + CUSTOMER_COLUMNS + ')')`.
  */
 export const CUSTOMER_COLUMNS =
-  'id, name, phone, phone_e164, email, address, notes, company, photo_path, archived_at, sms_opt_out_at, possible_duplicate_of, plan_tier, plan_price_cents, contract_ends_on, lat, lng, geocode_status, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, contact_type, business_name';
+  'id, name, phone, phone_e164, email, address, notes, company, photo_path, archived_at, sms_opt_out_at, possible_duplicate_of, plan_tier, plan_price_cents, contract_ends_on, lat, lng, geocode_status, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, contact_type, business_name, tag_type, tag_service';
 
 export type MutationResult = { ok: true } | { ok: false; message: string };
 
@@ -73,6 +74,8 @@ export interface CustomerInput {
    */
   sms_opt_in_at?: string | null;
   sms_opt_in_source?: string | null;
+  /** The service tag carried over from a lead at conversion (2026-12-28). */
+  tag_service?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -296,6 +299,7 @@ export async function createCustomerRow(input: CustomerInput): Promise<CreateCus
         notes: input.notes,
         ...(input.sms_opt_in_at ? { sms_opt_in_at: input.sms_opt_in_at } : {}),
         ...(input.sms_opt_in_source ? { sms_opt_in_source: input.sms_opt_in_source } : {}),
+        ...(input.tag_service != null ? { tag_service: input.tag_service } : {}),
       })
       .select(CUSTOMER_COLUMNS)
       .single();
@@ -1002,7 +1006,7 @@ export async function convertLeadToCustomer(
   try {
     const { data: lead, error: leadError } = await supabase
       .from('leads')
-      .select('id, name, phone, email, address, notes, converted_job_id, status, sms_opt_in_at, sms_opt_in_source')
+      .select('id, name, phone, email, address, notes, converted_job_id, status, sms_opt_in_at, sms_opt_in_source, source, tag_service')
       .eq('company', COMPANY)
       .eq('id', leadId)
       .maybeSingle();
@@ -1019,6 +1023,8 @@ export async function convertLeadToCustomer(
       notes: string | null;
       sms_opt_in_at?: string | null;
       sms_opt_in_source?: string | null;
+      source?: string | null;
+      tag_service?: string | null;
     };
 
     // Consent recorded on the lead (website checkbox, server-stamped) travels
@@ -1031,6 +1037,9 @@ export async function convertLeadToCustomer(
       notes: row.notes,
       sms_opt_in_at: row.sms_opt_in_at ?? null,
       sms_opt_in_source: row.sms_opt_in_source ?? null,
+      // What the work is travels too (New Install, Solar Shield…). The type
+      // tag does not: they are a Customer now, whatever they were as a lead.
+      tag_service: row.tag_service ?? serviceFromSource(row.source),
     });
     if (!created.ok) return { ok: false, message: created.message };
     const customerId = created.customer.id;

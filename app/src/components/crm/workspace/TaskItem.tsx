@@ -93,8 +93,8 @@ export function TaskItem({
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {menu ? (
           <View style={styles.actions}>
-            {!done ? <Chip label="Tomorrow" tone="ocean" icon="arrow-forward" onPress={() => void run(() => postponeTask(task, 1))} /> : null}
-            {!done ? <Chip label="Next week" tone="ocean" icon="play-forward" onPress={() => void run(() => postponeTask(task, 7))} /> : null}
+            {!done ? <Chip label="Tomorrow" tone="olive" icon="arrow-forward" onPress={() => void run(() => postponeTask(task, 1))} /> : null}
+            {!done ? <Chip label="Next week" tone="olive" icon="play-forward" onPress={() => void run(() => postponeTask(task, 7))} /> : null}
             <Chip label="Delete" tone="danger" icon="trash-outline" onPress={() => void run(() => deleteTask(task.id))} />
           </View>
         ) : null}
@@ -115,8 +115,8 @@ const styles = StyleSheet.create({
   titleDone: { color: colors.inkSoft, textDecorationLine: 'line-through', fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   meta: { color: colors.inkSoft, fontSize: 11, fontWeight: '600' },
-  overdue: { color: colors.coralDeep, fontWeight: '800' },
-  link: { color: colors.ocean },
+  overdue: { color: colors.danger, fontWeight: '800' },
+  link: { color: colors.olive },
   notes: { color: colors.inkSoft, fontSize: 12, fontWeight: '500', lineHeight: 16 },
   error: { color: colors.danger, fontSize: 11, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs, padding: spacing.xs, backgroundColor: colors.canvas, borderRadius: radii.sm },

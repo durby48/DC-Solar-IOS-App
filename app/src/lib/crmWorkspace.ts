@@ -30,6 +30,7 @@ import {
 import { isOurAddress } from '@/lib/crmEmail';
 import { type InboxThread } from '@/lib/gmail';
 import { appointmentInstant, KIND_LABEL, OUTCOME_LABEL, type LeadAppointment } from '@/lib/leadAppointments';
+import { isColdCall, isPlainLead, isReferral, tagsOf } from '@/lib/crmTags';
 import { fetchOpenLeads, type Lead, type LeadStatus } from '@/lib/sales';
 import { isServiceJob } from '@/lib/stages';
 import { supabase } from '@/lib/supabase';
@@ -60,6 +61,8 @@ export interface WorkspaceJobLite {
   job_type?: string | null;
   /** Service visits: null = Not paid. */
   service_paid_at?: string | null;
+  /** Who sold it: the "assigned to" on a customer's list row (2026-12-28). */
+  sales_rep_email?: string | null;
 }
 
 export interface WorkspaceRecord {
@@ -147,7 +150,7 @@ async function fetchJobsByCustomer(): Promise<Map<string, WorkspaceJobLite[]>> {
   try {
     const { data, error } = await supabase
       .from('jobs')
-      .select('id, job_number, name, stage, status, scheduled_for, completed_on, created_at, customer_id, is_internal, job_type, service_paid_at')
+      .select('id, job_number, name, stage, status, scheduled_for, completed_on, created_at, customer_id, is_internal, job_type, service_paid_at, sales_rep_email')
       .eq('company', COMPANY);
     if (error || !data) return map;
     for (const row of data as (WorkspaceJobLite & { is_internal?: boolean | null })[]) {
@@ -286,12 +289,12 @@ export async function fetchWorkspaceRecords(): Promise<WorkspaceRecordsResult> {
   return { records, hasMoney: summaries.size > 0, status: 'ok' };
 }
 
-/** Case-insensitive match on name, phone digits, email, address, job number. */
+/** Case-insensitive match on name, tags, phone digits, email, address, job number. */
 /**
  * The sales view splits leads in two (2026-10-05): PROSPECTS are leads nobody
  * has contacted yet (`new`), WORKING leads are everything after that.
  */
-export type RecordFilter = RecordKind | 'all' | 'prospect' | 'working' | 'unassigned' | 'not_interested' | 'referral';
+export type RecordFilter = RecordKind | 'all' | 'prospect' | 'working' | 'unassigned' | 'not_interested' | 'referral' | 'cold_call';
 
 /** A lead marked Not interested (status 'lost'). */
 export function isNotInterested(r: WorkspaceRecord): boolean {
@@ -324,12 +327,19 @@ export function filterRecords(
     } else if (kind === 'unassigned') {
       if (!isUnassigned(r)) return false;
     } else if (kind === 'referral') {
-      if (!r.referral) return false;
+      if (!isReferral(r)) return false;
     } else if (kind === 'customer') {
       if (r.kind !== 'customer' || r.referral) return false;
-    } else if (kind !== 'all' && r.kind !== kind) return false;
+    } else if (kind === 'cold_call') {
+      if (!isColdCall(r)) return false;
+    } else if (kind === 'lead') {
+      // Cold calls have their own lens (2026-12-28).
+      if (!isPlainLead(r)) return false;
+    }
     if (!q) return true;
     if (r.name.toLowerCase().includes(q)) return true;
+    const tags = tagsOf(r);
+    if (tags.type?.toLowerCase().includes(q) || tags.service?.toLowerCase().includes(q)) return true;
     if (r.email?.toLowerCase().includes(q)) return true;
     if (r.address?.toLowerCase().includes(q)) return true;
     if (r.customer?.business_name?.toLowerCase().includes(q)) return true;

@@ -59,14 +59,14 @@ export function TasksPane({
   return (
     <View style={styles.column}>
       <View style={styles.toolbar}>
-        <Chip label="Everyone" tone="ocean" selected={!mine} onPress={() => setMine(false)} />
-        <Chip label="Mine" tone="ocean" selected={mine} onPress={() => setMine(true)} disabled={!myEmail} />
+        <Chip label="Everyone" tone="olive" selected={!mine} onPress={() => setMine(false)} />
+        <Chip label="Mine" tone="olive" selected={mine} onPress={() => setMine(true)} disabled={!myEmail} />
         <Pressable onPress={() => setShowDone((v) => !v)} style={styles.doneToggle} hitSlop={4}>
           <Ionicons name={showDone ? 'eye' : 'eye-off-outline'} size={13} color={colors.inkSoft} />
           <Text style={styles.doneToggleText}>Done</Text>
         </Pressable>
         <Pressable onPress={() => setAdding((v) => !v)} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
-          <Ionicons name={adding ? 'close' : 'add'} size={14} color={colors.ocean} />
+          <Ionicons name={adding ? 'close' : 'add'} size={14} color={colors.olive} />
           <Text style={styles.addText}>Task</Text>
         </Pressable>
       </View>
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  addText: { color: colors.ocean, fontSize: 12, fontWeight: '800' },
+  addText: { color: colors.olive, fontSize: 12, fontWeight: '800' },
   composer: { paddingHorizontal: spacing.sm, paddingBottom: spacing.xs },
   list: { flex: 1 },
   listContent: { paddingBottom: spacing.xl },
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.xs,
   },
-  bucketOverdue: { color: colors.coralDeep },
+  bucketOverdue: { color: colors.danger },
   row: { paddingHorizontal: spacing.sm + 2, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   empty: { color: colors.inkSoft, fontSize: 13, fontWeight: '600', textAlign: 'center', padding: spacing.lg },
   pressed: { opacity: 0.6 },

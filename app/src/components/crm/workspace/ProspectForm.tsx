@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { createLead } from '@/lib/leads';
 
 /**
@@ -77,7 +77,7 @@ export function ProspectForm({
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <View style={styles.titleRow}>
-        <Ionicons name="person-add-outline" size={18} color={hubColors.crm.fg} />
+        <Ionicons name="person-add-outline" size={18} color={crmBrand.fg} />
         <Text style={styles.title}>New prospect</Text>
       </View>
       <Text style={styles.hint}>It is assigned to you. Name, phone, email and address are needed before a visit can be booked.</Text>

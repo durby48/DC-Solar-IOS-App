@@ -100,7 +100,7 @@ export function AppointmentItem({
         <Ionicons
           name={appointment.kind === 'call' ? 'call-outline' : 'calendar-outline'}
           size={14}
-          color={resolved ? colors.inkSoft : colors.violetDeep}
+          color={resolved ? colors.inkSoft : colors.amberDeep}
         />
       </View>
       <View style={styles.body}>
@@ -203,14 +203,14 @@ export function AppointmentComposer({
       <Text style={styles.label}>What</Text>
       <View style={styles.chips}>
         {APPOINTMENT_KINDS.map((k) => (
-          <Chip key={k} label={KIND_LABEL[k]} tone="ocean" selected={kind === k} onPress={() => setKind(k)} />
+          <Chip key={k} label={KIND_LABEL[k]} tone="olive" selected={kind === k} onPress={() => setKind(k)} />
         ))}
       </View>
       <Text style={styles.label}>When</Text>
       <View style={styles.chips}>
-        <Chip label="Tomorrow" tone="ocean" selected={date === isoPlusDays(1)} onPress={() => setDate(isoPlusDays(1))} />
-        <Chip label="In 2 days" tone="ocean" selected={date === isoPlusDays(2)} onPress={() => setDate(isoPlusDays(2))} />
-        <Chip label="Next week" tone="ocean" selected={date === isoPlusDays(7)} onPress={() => setDate(isoPlusDays(7))} />
+        <Chip label="Tomorrow" tone="olive" selected={date === isoPlusDays(1)} onPress={() => setDate(isoPlusDays(1))} />
+        <Chip label="In 2 days" tone="olive" selected={date === isoPlusDays(2)} onPress={() => setDate(isoPlusDays(2))} />
+        <Chip label="Next week" tone="olive" selected={date === isoPlusDays(7)} onPress={() => setDate(isoPlusDays(7))} />
       </View>
       {NATIVE_PICKERS ? (
         <>
@@ -219,7 +219,7 @@ export function AppointmentComposer({
             accessibilityRole="button"
             accessibilityLabel={`Date, ${dayLabel(date)}. Change`}
             style={({ pressed }) => [styles.pickerButton, picker === 'date' && styles.pickerButtonOn, pressed && styles.pressed]}>
-            <Ionicons name="calendar-outline" size={18} color={colors.ocean} />
+            <Ionicons name="calendar-outline" size={18} color={colors.olive} />
             <Text style={styles.pickerText}>{dayLabel(date)}</Text>
             <Ionicons name={picker === 'date' ? 'chevron-up' : 'chevron-down'} size={16} color={colors.inkSoft} />
           </Pressable>
@@ -262,7 +262,7 @@ export function AppointmentComposer({
               accessibilityRole="button"
               accessibilityLabel={time ? `Time, ${formatTimeLabel(time)}. Change` : 'Pick a time'}
               style={({ pressed }) => [styles.pickerButton, styles.flexOne, picker === 'time' && styles.pickerButtonOn, pressed && styles.pressed]}>
-              <Ionicons name="time-outline" size={18} color={colors.ocean} />
+              <Ionicons name="time-outline" size={18} color={colors.olive} />
               <Text style={[styles.pickerText, !time && styles.pickerPlaceholder]}>
                 {time ? formatTimeLabel(time) : 'No time — tap to pick'}
               </Text>
@@ -329,13 +329,13 @@ export function AppointmentComposer({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: spacing.xs + 2 },
-  icon: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.violetSoft, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.sunLight, alignItems: 'center', justifyContent: 'center' },
   iconResolved: { backgroundColor: colors.canvas },
   body: { flex: 1, gap: 2 },
   title: { color: colors.ink, fontSize: 13, fontWeight: '700' },
   titleResolved: { color: colors.inkSoft },
   meta: { color: colors.inkSoft, fontSize: 11, fontWeight: '600' },
-  overdue: { color: colors.coralDeep, fontWeight: '800' },
+  overdue: { color: colors.danger, fontWeight: '800' },
   note: { color: colors.inkSoft, fontSize: 12, fontWeight: '500', lineHeight: 16 },
   error: { color: colors.danger, fontSize: 11, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs, padding: spacing.xs, backgroundColor: colors.canvas, borderRadius: radii.sm },
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     paddingHorizontal: spacing.md,
   },
-  pickerButtonOn: { borderColor: colors.ocean },
+  pickerButtonOn: { borderColor: colors.olive },
   pickerText: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
   pickerPlaceholder: { color: colors.inkSoft },
   pickerClear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { accentCycle, colors } from '@/constants/theme';
+import { accentCycle, brandCycle, colors } from '@/constants/theme';
 import { getCustomerPhotoUrl } from '@/lib/customers';
 import { type Customer } from '@/lib/types';
 
@@ -35,6 +35,7 @@ export function CustomerAvatar({
   size = 40,
   url: signedUrl,
   fallbackUrl,
+  brand = false,
 }: {
   customer: Pick<Customer, 'id' | 'name'> & { photo_path?: string | null };
   size?: number;
@@ -45,6 +46,8 @@ export function CustomerAvatar({
    * customer's property. Initials remain the last resort.
    */
   fallbackUrl?: string | null;
+  /** The CRM workspace: evergreen / gold / sage tints only (2026-12-28). */
+  brand?: boolean;
 }) {
   const [ownUrl, setOwnUrl] = useState<string | null>(null);
   const path = customer.photo_path ?? null;
@@ -82,7 +85,8 @@ export function CustomerAvatar({
     (acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0,
     7,
   );
-  const accent = accentCycle[hash % accentCycle.length];
+  const cycle = brand ? brandCycle : accentCycle;
+  const accent = cycle[hash % cycle.length];
 
   const box = {
     width: size,

@@ -14,7 +14,7 @@ import { placeRecordCall } from '@/components/crm/workspace/RecordActions';
 import { TasksPane } from '@/components/crm/workspace/TasksPane';
 import { WorkspaceCenter } from '@/components/crm/workspace/WorkspaceCenter';
 import { PipelineBoard } from '@/components/PipelineBoard';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { fetchAssignmentsByJob, type Assignment } from '@/lib/assignments';
 import {
   fetchCommsSettings,
@@ -47,6 +47,7 @@ import {
   type WorkspaceRecord,
 } from '@/lib/crmWorkspace';
 import { fetchRecordEmailThreads, type RecordEmailResult } from '@/lib/crmEmail';
+import { fetchCrmTags, isColdCall, isPlainLead, isReferral, type CrmTag } from '@/lib/crmTags';
 import { fetchCustomerDocuments, type CustomerDocument } from '@/lib/customers';
 import { fetchLeadAppointments, type LeadAppointment } from '@/lib/leadAppointments';
 import { fetchEmployeeOptions } from '@/lib/myhours';
@@ -58,7 +59,7 @@ import { useRole } from '@/lib/role';
 import { isCompanyJob, stageOrDefault } from '@/lib/stages';
 import { countDueNow, fetchTasks, type Task } from '@/lib/tasks';
 import { type Job } from '@/lib/types';
-import { firstName, loadStaffNames } from '@/lib/staffNames';
+import { firstName, loadStaffNames, personName } from '@/lib/staffNames';
 
 /**
  * The CRM workspace: list · conversation/activity · details, on one screen.
@@ -102,9 +103,7 @@ import { firstName, loadStaffNames } from '@/lib/staffNames';
  */
 
 const WIDE = 1100;
-// Rep colours are TEXT on the cream row (owner pill), so every one is a 4.5:1+ jewel tone.
-const OWNER_COLORS = [colors.ocean, colors.amber, colors.violet, colors.teal, colors.coral, colors.lime, colors.rose];
-const LENSES: ListMode[] = ['all', 'customer', 'lead', 'prospect', 'working', 'unassigned', 'not_interested', 'referral', 'tasks', 'jobs'];
+const LENSES: ListMode[] = ['all', 'customer', 'lead', 'cold_call', 'prospect', 'working', 'unassigned', 'not_interested', 'referral', 'tasks', 'jobs'];
 const MEDIUM = 760;
 
 /**
@@ -125,8 +124,9 @@ function parseRemembered(raw: string | null): Remembered {
     return {
       selectedKey: typeof parsed.selectedKey === 'string' ? parsed.selectedKey : null,
       kind:
-        kind === 'customer' || kind === 'lead' || kind === 'prospect' || kind === 'working' || kind === 'unassigned' || kind === 'referral' || kind === 'tasks' || kind === 'jobs'
-          ? kind
+        // `not_interested` is a look-back, not somewhere to start the day.
+        LENSES.includes(kind as ListMode) && kind !== 'not_interested'
+          ? (kind as ListMode)
           : 'all',
     };
   } catch {
@@ -213,7 +213,7 @@ function BackHeader({ label = 'All records', title, onPress }: { label?: string;
         accessibilityRole="button"
         accessibilityLabel={`Back to ${label.toLowerCase()}`}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-        <Ionicons name="chevron-back" size={22} color={hubColors.crm.fg} />
+        <Ionicons name="chevron-back" size={22} color={crmBrand.fg} />
         <Text style={styles.backText}>{label}</Text>
       </Pressable>
       {title ? (
@@ -251,6 +251,7 @@ export function CrmWorkspace() {
 
   const [settings, setSettings] = useState<CommsSettings | null>(null);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [tags, setTags] = useState<CrmTag[]>([]);
   const [reps, setReps] = useState<{ email: string; name: string }[]>([]);
   const [assignments, setAssignments] = useState<Map<string, Assignment[]>>(new Map());
   const [documents, setDocuments] = useState<Map<string, CustomerDocument[]>>(new Map());
@@ -282,7 +283,7 @@ export function CrmWorkspace() {
   }, []);
 
   const loadList = useCallback(async () => {
-    const [result, s, t, r, a, d] = await Promise.all([
+    const [result, s, t, r, a, d, tagList] = await Promise.all([
       fetchWorkspaceRecords(),
       fetchCommsSettings(),
       fetchTemplates(),
@@ -290,6 +291,7 @@ export function CrmWorkspace() {
       role?.isSales ? fetchSalesTeam() : fetchEmployeeOptions(),
       fetchAssignmentsByJob(),
       fetchCustomerDocuments(),
+      fetchCrmTags(),
       loadTasks(),
       loadStaffNames(),
     ]);
@@ -305,6 +307,7 @@ export function CrmWorkspace() {
     setReps(r);
     setAssignments(a ?? new Map());
     setDocuments(d ?? new Map());
+    setTags(tagList);
   }, [loadTasks, role?.isSales]);
 
   const loadBoard = useCallback(async () => {
@@ -339,7 +342,7 @@ export function CrmWorkspace() {
   // A lens a sales rep does not have (remembered from an admin session on the
   // same browser) falls back to All.
   useEffect(() => {
-    if (isSales && (kind === 'jobs' || kind === 'lead' || (kind === 'unassigned' && !isManager))) setKind('all');
+    if (isSales && (kind === 'jobs' || kind === 'lead' || kind === 'cold_call' || (kind === 'unassigned' && !isManager))) setKind('all');
   }, [isSales, isManager, kind]);
 
   // First open of the Jobs lens (including a remembered one).
@@ -618,8 +621,9 @@ export function CrmWorkspace() {
   const totals = useMemo(
     () => ({
       customers: roleRecords.filter((r) => r.kind === 'customer' && !r.referral).length,
-      referral: roleRecords.filter((r) => r.referral).length,
-      leads: roleRecords.filter((r) => r.kind === 'lead').length,
+      referral: roleRecords.filter(isReferral).length,
+      leads: roleRecords.filter(isPlainLead).length,
+      coldCalls: roleRecords.filter(isColdCall).length,
       prospects: roleRecords.filter(isProspect).length,
       working: roleRecords.filter((r) => r.kind === 'lead' && !isProspect(r) && r.lead?.status !== 'lost').length,
       notInterested: roleRecords.filter((r) => r.kind === 'lead' && r.lead?.status === 'lost').length,
@@ -628,17 +632,15 @@ export function CrmWorkspace() {
   );
   const unassignedCount = useMemo(() => roleRecords.filter(isUnassigned).length, [roleRecords]);
 
-  // Owner chip per lead row, coloured per person so a glance tells them apart.
+  // Who each row is assigned to: a lead's owner, or the rep on a customer's job.
   const ownerOf = useCallback(
     (r: WorkspaceRecord) => {
-      if (r.kind !== 'lead') return null;
-      const owner = r.lead?.assigned_to?.toLowerCase() ?? null;
-      if (!owner) return { label: 'Unassigned', color: colors.inkSoft };
-      const i = Math.max(0, reps.findIndex((p) => p.email.toLowerCase() === owner));
-      const name = reps.find((p) => p.email.toLowerCase() === owner)?.name ?? owner.split('@')[0];
-      return { label: owner === role?.email?.toLowerCase() ? 'You' : name.split(' ')[0], color: OWNER_COLORS[i % OWNER_COLORS.length] };
+      const email = (r.kind === 'lead' ? r.lead?.assigned_to : r.currentJob?.sales_rep_email)?.toLowerCase();
+      if (!email) return r.kind === 'lead' ? { label: 'Unassigned', assigned: false } : null;
+      const name = reps.find((p) => p.email.toLowerCase() === email)?.name;
+      return { label: name ? firstName(name) : (personName(email) ?? email.split('@')[0]), assigned: true };
     },
-    [reps, role?.email],
+    [reps],
   );
 
   // Bulk assign (2026-10-07): the first N of the Unassigned list, as shown
@@ -695,7 +697,7 @@ export function CrmWorkspace() {
     return () => clearTimeout(t);
   }, [listNotice]);
 
-  // "Estimate" converted a lead: land on the new customer when coming back.
+  // "Estimate" (or Convert, in the Lead section) turned a lead into a customer: land on the new customer when coming back.
   const onEstimateReady = useCallback(
     (customerId: string | null) => {
       void loadList().then(() => {
@@ -716,7 +718,7 @@ export function CrmWorkspace() {
   if (role && !role.isAdmin && !role.isSales) {
     return (
       <View style={styles.center}>
-        <Ionicons name="lock-closed" size={26} color={hubColors.crm.fg} />
+        <Ionicons name="lock-closed" size={26} color={crmBrand.fg} />
         <Text style={styles.centerTitle}>Admins only</Text>
         <Text style={styles.centerBody}>
           The CRM workspace carries customer conversations, which hold prices and addresses, so it is
@@ -729,7 +731,7 @@ export function CrmWorkspace() {
   if (listStatus === 'loading') {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={hubColors.crm.fg} />
+        <ActivityIndicator color={crmBrand.fg} />
       </View>
     );
   }
@@ -936,6 +938,9 @@ export function CrmWorkspace() {
       myEmail={role?.email ?? null}
       canEditStage={role?.isAdmin === true}
       canAssign={canManage}
+      tags={tags}
+      onTagCreated={(tag) => setTags((all) => [...all, tag])}
+      onConverted={onEstimateReady}
       onChanged={() => void refreshAll()}
       onTasksChanged={() => void loadTasks()}
       onAppointmentsChanged={() => void loadAppointments(selected)}
@@ -966,9 +971,9 @@ export function CrmWorkspace() {
             accessibilityLabel="Refresh the board"
             style={({ pressed }) => [styles.boardAction, pressed && styles.pressed]}>
             {boardLoading ? (
-              <ActivityIndicator size="small" color={hubColors.pipeline.fg} />
+              <ActivityIndicator size="small" color={crmBrand.fg} />
             ) : (
-              <Ionicons name="refresh" size={15} color={hubColors.pipeline.fg} />
+              <Ionicons name="refresh" size={15} color={crmBrand.fg} />
             )}
           </Pressable>
           <Pressable
@@ -977,7 +982,7 @@ export function CrmWorkspace() {
             accessibilityLabel="Open the Pipeline tab"
             style={({ pressed }) => [styles.boardAction, pressed && styles.pressed]}>
             <Text style={styles.boardActionText}>Pipeline</Text>
-            <Ionicons name="open-outline" size={13} color={hubColors.pipeline.fg} />
+            <Ionicons name="open-outline" size={13} color={crmBrand.fg} />
           </Pressable>
           {role?.isAdmin ? (
             <Pressable
@@ -1015,7 +1020,7 @@ export function CrmWorkspace() {
         </>
       ) : (
         <View style={styles.center}>
-          <ActivityIndicator color={hubColors.pipeline.fg} />
+          <ActivityIndicator color={crmBrand.fg} />
         </View>
       )}
     </View>
@@ -1123,12 +1128,12 @@ const styles = StyleSheet.create({
   },
   assignLabel: { color: colors.inkSoft, fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
   assignChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  assignChip: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: hubColors.crm.bg },
-  assignChipOn: { backgroundColor: hubColors.crm.fg },
+  assignChip: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: crmBrand.bg },
+  assignChipOn: { backgroundColor: crmBrand.fg },
   // Phone: 44 pt targets (2026-12-07).
   assignChipLarge: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.md, justifyContent: 'center', alignItems: 'center' },
-  assignChipText: { color: hubColors.crm.deep, fontSize: 12, fontWeight: '700' },
-  assignChipTextOn: { color: colors.white },
+  assignChipText: { color: crmBrand.deep, fontSize: 12, fontWeight: '700' },
+  assignChipTextOn: { color: colors.textInverse },
   assignGo: {
     alignSelf: 'flex-start',
     backgroundColor: colors.sun,
@@ -1162,7 +1167,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44, minWidth: 44, paddingLeft: spacing.sm, paddingRight: spacing.md },
-  backText: { color: hubColors.crm.fg, fontSize: 16, fontWeight: '700' },
+  backText: { color: crmBrand.fg, fontSize: 16, fontWeight: '700' },
   backTitle: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '800', textAlign: 'right' },
   pressed: { opacity: 0.6 },
 
@@ -1178,7 +1183,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   boardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
-  boardDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: hubColors.pipeline.fg },
+  boardDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: crmBrand.fg },
   boardTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   boardMeta: { color: colors.inkSoft, fontSize: 12, fontWeight: '600', flexShrink: 1 },
   boardActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
@@ -1189,10 +1194,10 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: spacing.sm + 2,
     borderRadius: radii.pill,
-    backgroundColor: hubColors.pipeline.bg,
+    backgroundColor: crmBrand.bg,
   },
-  boardActionPrimary: { backgroundColor: hubColors.pipeline.fg },
-  boardActionText: { color: hubColors.pipeline.deep, fontSize: 12, fontWeight: '700' },
+  boardActionPrimary: { backgroundColor: crmBrand.fg },
+  boardActionText: { color: crmBrand.deep, fontSize: 12, fontWeight: '700' },
   boardActionTextPrimary: { color: colors.textInverse },
   boardEmpty: { color: colors.inkSoft, fontSize: 13, fontWeight: '600', textAlign: 'center', padding: spacing.lg },
 });

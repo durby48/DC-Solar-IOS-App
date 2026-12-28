@@ -3,10 +3,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ResourceText } from '@/components/resources/ResourceText';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { scriptFieldsFor, scriptPersonOf, type ScriptFields } from '@/lib/callScript';
 import { type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { fetchArtUrls, TIER_ART, type ArtKey } from '@/lib/marketingArt';
@@ -14,10 +14,10 @@ import { useRole } from '@/lib/role';
 import { fetchResources, pickScript, type SalesResource } from '@/lib/salesResources';
 
 /**
- * The call script in the CRM's right column (2026-10-12, Devon): one switch
+ * The call script in the CRM's right column (2026-10-12, Devon): one drop-down
  * at the top of the panel shows or hides it, and it is filled in for the
  * record that is open — "Hey Sarah, … hit by that storm on Tuesday, August
- * 19th?" (lib/callScript.ts). The switch is remembered on the device and
+ * 19th?" (lib/callScript.ts). Open or closed is remembered on the device and
  * defaults to ON for sales, OFF for everyone else. The words come from CRM
  * Settings → Sales resources (kind 'script'); the pictures from the
  * marketing-art function.
@@ -91,21 +91,12 @@ export function ScriptPanel({ record }: { record: WorkspaceRecord }) {
     <View style={[styles.section, on && styles.sectionOn]}>
       <Pressable
         onPress={() => toggle(!on)}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: !!on }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: !!on }}
         accessibilityLabel="Call script"
         style={styles.head}>
-        <Ionicons name="document-text" size={15} color={on ? colors.gold : colors.inkSoft} />
-        <Text style={styles.title}>Call script{on && person.is_commercial ? ' · Business' : ''}</Text>
-        <Switch
-          value={!!on}
-          onValueChange={toggle}
-          trackColor={{ false: colors.line, true: colors.sun }}
-          thumbColor={colors.surface}
-          // The row itself toggles; the switch is the visible state.
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        />
+        <Ionicons name={on ? 'chevron-down' : 'chevron-forward'} size={15} color={colors.gold} />
+        <Text style={[styles.title, on && styles.titleOn]}>Call script{on && person.is_commercial ? ' · Business' : ''}</Text>
       </Pressable>
 
       {on ? (
@@ -114,7 +105,7 @@ export function ScriptPanel({ record }: { record: WorkspaceRecord }) {
             <Image source={{ uri: art['script-hero'] }} style={styles.hero} contentFit="cover" transition={150} />
           ) : null}
           {body === undefined || fields === null ? (
-            <ActivityIndicator color={hubColors.crm.fg} style={styles.loading} />
+            <ActivityIndicator color={crmBrand.fg} style={styles.loading} />
           ) : (
             <ResourceText body={body} compact fields={fields} />
           )}
@@ -126,7 +117,7 @@ export function ScriptPanel({ record }: { record: WorkspaceRecord }) {
             style={({ pressed }) => [styles.shield, pressed && styles.pressed]}>
             <View style={styles.shieldHead}>
               <Text style={styles.shieldTitle}>Solar Shield · powered by DC Solar</Text>
-              <Ionicons name="chevron-forward" size={14} color={hubColors.crm.fg} />
+              <Ionicons name="chevron-forward" size={14} color={crmBrand.fg} />
             </View>
             <View style={styles.tiers}>
               {TIERS.map((t) =>
@@ -144,11 +135,14 @@ export function ScriptPanel({ record }: { record: WorkspaceRecord }) {
 }
 
 const styles = StyleSheet.create({
-  section: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md, borderWidth: 1, borderColor: 'transparent' },
-  sectionOn: { borderColor: colors.amberSoft },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { flex: 1, color: colors.inkSoft, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  body: { gap: spacing.md, marginTop: spacing.sm },
+  // Same shape as PanelSection; it keeps its own open / closed memory because
+  // sales start with it open and everyone else with it closed.
+  section: { backgroundColor: colors.surface, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  sectionOn: { borderColor: colors.borderStrong },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 42, paddingHorizontal: spacing.sm + 2 },
+  title: { flex: 1, color: colors.inkSoft, fontSize: 14, fontWeight: '700' },
+  titleOn: { color: crmBrand.fg, fontWeight: '800' },
+  body: { gap: spacing.md, paddingHorizontal: spacing.md, paddingBottom: spacing.md, paddingTop: 2 },
   hero: { width: '100%', aspectRatio: 16 / 9, borderRadius: radii.sm, backgroundColor: colors.canvas },
   loading: { marginVertical: spacing.md },
   shield: { gap: spacing.sm, backgroundColor: colors.canvas, borderRadius: radii.sm, padding: spacing.sm },
@@ -156,6 +150,6 @@ const styles = StyleSheet.create({
   shieldTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
   tiers: { flexDirection: 'row', gap: spacing.xs },
   tier: { flex: 1, aspectRatio: 4 / 5, borderRadius: radii.sm, backgroundColor: colors.surface },
-  shieldHint: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '700' },
+  shieldHint: { color: crmBrand.fg, fontSize: 12, fontWeight: '700' },
   pressed: { opacity: 0.6 },
 });

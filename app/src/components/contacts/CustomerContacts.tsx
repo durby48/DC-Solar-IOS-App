@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ContactEditor } from '@/components/contacts/ContactEditor';
 import { Chip } from '@/components/ui';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, hubColors, radii, spacing } from '@/constants/theme';
 import {
   NOT_CONFIGURED_VOICE,
   fetchCommsSettings,
@@ -50,6 +50,8 @@ export function CustomerContacts({
   voiceReady: voiceReadyProp,
   hasStaffNumber: hasStaffNumberProp,
   jobId = null,
+  Section,
+  onAction,
 }: {
   customerId: string;
   customerName: string;
@@ -63,7 +65,14 @@ export function CustomerContacts({
   voiceReady?: boolean;
   hasStaffNumber?: boolean;
   jobId?: string | null;
+  /** The CRM workspace's drop-down section; the phone record draws its own head. */
+  Section?: (p: { title: string; right?: ReactNode; children: ReactNode }) => ReactElement;
+  /** New / Existing was tapped: the workspace opens the section. */
+  onAction?: () => void;
 }) {
+  // Evergreen in the workspace, the CRM hub's colour on the record screen.
+  const tone = Section ? crmBrand : hubColors.crm;
+  const styles = Section ? brandStyles : hubStyles;
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [contacts, setContacts] = useState<CompanyContact[]>([]);
@@ -192,30 +201,32 @@ export function CustomerContacts({
     .filter((c) => !poolQ || c.name.toLowerCase().includes(poolQ) || (c.org ?? '').toLowerCase().includes(poolQ))
     .slice(0, 20);
 
-  return (
-    <View style={styles.wrap}>
-      <View style={styles.head}>
-        <Text style={styles.title}>{`Contacts${contacts.length ? ` · ${contacts.length}` : ''}`}</Text>
-        {isAdmin && adding === 'none' && !editing ? (
-          <View style={styles.headActions}>
-            <Pressable onPress={() => setAdding('new')} hitSlop={6} style={({ pressed }) => [styles.headButton, pressed && styles.pressed]}>
-              <Ionicons name="person-add-outline" size={14} color={hubColors.crm.fg} />
-              <Text style={styles.headButtonText}>New</Text>
-            </Pressable>
-            <Pressable onPress={() => setAdding('existing')} hitSlop={6} style={({ pressed }) => [styles.headButton, pressed && styles.pressed]}>
-              <Ionicons name="link-outline" size={14} color={hubColors.crm.fg} />
-              <Text style={styles.headButtonText}>Existing</Text>
-            </Pressable>
-          </View>
-        ) : null}
+  const title = `Contacts${contacts.length ? ` · ${contacts.length}` : ''}`;
+  const startAdding = (how: 'new' | 'existing') => {
+    onAction?.();
+    setAdding(how);
+  };
+  const headActions =
+    isAdmin && adding === 'none' && !editing ? (
+      <View style={styles.headActions}>
+        <Pressable onPress={() => startAdding('new')} hitSlop={6} style={({ pressed }) => [styles.headButton, pressed && styles.pressed]}>
+          <Ionicons name="person-add-outline" size={14} color={tone.fg} />
+          <Text style={styles.headButtonText}>New</Text>
+        </Pressable>
+        <Pressable onPress={() => startAdding('existing')} hitSlop={6} style={({ pressed }) => [styles.headButton, pressed && styles.pressed]}>
+          <Ionicons name="link-outline" size={14} color={tone.fg} />
+          <Text style={styles.headButtonText}>Existing</Text>
+        </Pressable>
       </View>
-
+    ) : null;
+  const content = (
+    <>
       {adding === 'new' ? (
         <ContactEditor
           defaultCustomer={{ id: customerId, name: customerName }}
           lockedCustomer
           tagSuggestions={allTags}
-          accent={hubColors.crm.fg}
+          accent={tone.fg}
           onSaved={() => {
             setAdding('none');
             setNote({ kind: 'ok', text: 'Contact added.' });
@@ -246,7 +257,7 @@ export function CustomerContacts({
             />
           </View>
           {pool === null ? (
-            <ActivityIndicator color={hubColors.crm.fg} style={styles.spinner} />
+            <ActivityIndicator color={tone.fg} style={styles.spinner} />
           ) : poolRows.length === 0 ? (
             <Text style={styles.empty}>
               {pool.length === 0 ? 'Every contact in the directory is already filed under a customer.' : 'No contact matches.'}
@@ -266,7 +277,7 @@ export function CustomerContacts({
                     {[contactSubtitle(c), c.tags.map(tagLabel).join(', ')].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
-                {busyId === c.id ? <ActivityIndicator size="small" color={hubColors.crm.fg} /> : <Ionicons name="add-circle-outline" size={18} color={hubColors.crm.fg} />}
+                {busyId === c.id ? <ActivityIndicator size="small" color={tone.fg} /> : <Ionicons name="add-circle-outline" size={18} color={tone.fg} />}
               </Pressable>
             ))
           )}
@@ -274,7 +285,7 @@ export function CustomerContacts({
       ) : null}
 
       {loading ? (
-        <ActivityIndicator color={hubColors.crm.fg} style={styles.spinner} />
+        <ActivityIndicator color={tone.fg} style={styles.spinner} />
       ) : contacts.length === 0 && adding === 'none' ? (
         <Text style={styles.empty}>
           {isAdmin
@@ -295,7 +306,7 @@ export function CustomerContacts({
               defaultCustomer={{ id: customerId, name: customerName }}
               lockedCustomer
               tagSuggestions={allTags}
-              accent={hubColors.crm.fg}
+              accent={tone.fg}
               onSaved={() => {
                 setEditing(null);
                 setNote({ kind: 'ok', text: 'Saved.' });
@@ -360,21 +371,21 @@ export function CustomerContacts({
                     onPress={() => text(contact)}
                     disabled={!dialable || !smsReady}
                     style={({ pressed }) => [styles.action, styles.actionSecondary, (!dialable || !smsReady) && styles.actionMuted, pressed && styles.pressed]}>
-                    <Ionicons name="chatbubble" size={15} color={hubColors.crm.fg} />
+                    <Ionicons name="chatbubble" size={15} color={tone.fg} />
                     <Text style={[styles.actionLabel, styles.actionLabelSecondary]}>Text</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => Linking.openURL(`tel:${contact.phoneE164 ?? contact.phone ?? ''}`).catch(() => {})}
                     disabled={!contact.phone}
                     style={({ pressed }) => [styles.action, styles.actionSecondary, !contact.phone && styles.actionMuted, pressed && styles.pressed]}>
-                    <Ionicons name="phone-portrait" size={15} color={hubColors.crm.fg} />
+                    <Ionicons name="phone-portrait" size={15} color={tone.fg} />
                     <Text style={[styles.actionLabel, styles.actionLabelSecondary]}>My phone</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => Linking.openURL(`mailto:${contact.email ?? ''}`).catch(() => {})}
                     disabled={!contact.email}
                     style={({ pressed }) => [styles.action, styles.actionSecondary, !contact.email && styles.actionMuted, pressed && styles.pressed]}>
-                    <Ionicons name="mail" size={15} color={hubColors.crm.fg} />
+                    <Ionicons name="mail" size={15} color={tone.fg} />
                     <Text style={[styles.actionLabel, styles.actionLabelSecondary]}>Email</Text>
                   </Pressable>
                 </View>
@@ -382,12 +393,12 @@ export function CustomerContacts({
                   <View style={styles.manage}>
                     {!contact.isPrimary ? (
                       <Pressable onPress={() => void makePrimary(contact)} disabled={busyId !== null} style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>
-                        <Ionicons name="star-outline" size={14} color={hubColors.crm.fg} />
+                        <Ionicons name="star-outline" size={14} color={tone.fg} />
                         <Text style={styles.manageText}>Make primary</Text>
                       </Pressable>
                     ) : null}
                     <Pressable onPress={() => setEditing(contact)} style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>
-                      <Ionicons name="create-outline" size={14} color={hubColors.crm.fg} />
+                      <Ionicons name="create-outline" size={14} color={tone.fg} />
                       <Text style={styles.manageText}>Edit</Text>
                     </Pressable>
                     <Pressable onPress={() => void detach(contact)} disabled={busyId !== null} style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>
@@ -414,11 +425,26 @@ export function CustomerContacts({
       {note ? (
         <Text style={[styles.note, note.kind === 'error' ? styles.noteError : note.kind === 'ok' ? styles.noteOk : null]}>{note.text}</Text>
       ) : null}
+    </>
+  );
+
+  return Section ? (
+    <Section title={title} right={headActions}>
+      {content}
+    </Section>
+  ) : (
+    <View style={styles.wrap}>
+      <View style={styles.head}>
+        <Text style={styles.title}>{title}</Text>
+        {headActions}
+      </View>
+      {content}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (tone: { fg: string; bg: string }) =>
+  StyleSheet.create({
   wrap: { gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: colors.ink, fontSize: 16, fontWeight: '800' },
@@ -430,19 +456,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 5,
     borderRadius: radii.pill,
-    backgroundColor: hubColors.crm.bg,
+    backgroundColor: tone.bg,
   },
-  headButtonText: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '800' },
+  headButtonText: { color: tone.fg, fontSize: 12, fontWeight: '800' },
   spinner: { paddingVertical: spacing.md },
   empty: { color: colors.inkSoft, fontSize: 13, fontWeight: '600' },
   card: { backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
-  rowPressed: { backgroundColor: hubColors.crm.bg },
+  rowPressed: { backgroundColor: tone.bg },
   rowBody: { flex: 1, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowName: { color: colors.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   rowMeta: { color: colors.inkSoft, fontSize: 12, fontWeight: '600' },
-  rowPhone: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '700' },
+  rowPhone: { color: tone.fg, fontSize: 12, fontWeight: '700' },
   rowPhoneMissing: { color: colors.inkSoft, fontStyle: 'italic', fontWeight: '600' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, paddingTop: 4 },
   actionsArea: {
@@ -469,10 +495,10 @@ const styles = StyleSheet.create({
   actionSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   actionMuted: { opacity: 0.45 },
   actionLabel: { color: colors.textOnAction, fontSize: 12, fontWeight: '800' },
-  actionLabelSecondary: { color: hubColors.crm.fg },
+  actionLabelSecondary: { color: tone.fg },
   manage: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   manageButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
-  manageText: { color: hubColors.crm.fg, fontSize: 12, fontWeight: '700' },
+  manageText: { color: tone.fg, fontSize: 12, fontWeight: '700' },
   manageTextMuted: { color: colors.inkSoft },
   manageTextDanger: { color: colors.danger },
   pool: { backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.line, padding: spacing.sm, gap: spacing.xs },
@@ -491,8 +517,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
   },
   searchInput: { flex: 1, color: colors.ink, fontSize: 14, fontWeight: '500', paddingVertical: 2 },
-  note: { fontSize: 13, fontWeight: '700', color: hubColors.crm.fg },
+  note: { fontSize: 13, fontWeight: '700', color: tone.fg },
   noteOk: { color: colors.success },
   noteError: { color: colors.danger },
   pressed: { opacity: 0.6 },
 });
+
+const hubStyles = makeStyles(hubColors.crm);
+const brandStyles = makeStyles(crmBrand);

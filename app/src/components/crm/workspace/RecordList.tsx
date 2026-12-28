@@ -8,47 +8,52 @@ import { AlertsBell } from '@/components/AlertsBell';
 import { CustomerAvatar } from '@/components/CustomerAvatar';
 import { EditorSheet } from '@/components/contacts/EditorSheet';
 import { SheetRow, TOUCH, useKeyboardHeight } from '@/components/crm/workspace/RecordActions';
+import { TagPills } from '@/components/crm/workspace/TagPills';
 import { tabBarHeight } from '@/constants/layout';
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
-import { formatPhone } from '@/lib/comms';
-import { type RecordFilter, type WorkspaceRecord } from '@/lib/crmWorkspace';
-import { zipOf } from '@/lib/crmFilters';
-import { TEMPERATURE_META } from '@/lib/leadTemperature';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
+import { tagsOf } from '@/lib/crmTags';
+import { LEAD_STATUS_LABEL, type RecordFilter, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { type LeadStatus } from '@/lib/sales';
 import { useKeypadLift } from '@/lib/dialerWindow';
-import { hailWithin } from '@/lib/storms';
 
 /**
- * A lead row's status bubble (2026-10-08). One bubble says both "this is a
- * lead" and where it stands — it replaced a LEAD pill plus "Lead · New lead ·
- * <list name>" in the line, which repeated itself and got cut off.
+ * Where they stand, on the row's second line (2026-12-28): a lead's status, a
+ * customer's job stage. A dot and plain words, so it never reads as a third tag.
  */
-const LEAD_PILL: Record<LeadStatus, { label: string; bg: string; fg: string }> = {
-  new: { label: 'NEW', bg: colors.amberSoft, fg: colors.amberDeep },
-  contacted: { label: 'CONTACTED', bg: colors.skySoft, fg: colors.ocean },
-  interested: { label: 'INTERESTED', bg: colors.oliveSoft, fg: colors.olive },
-  scheduled: { label: 'BOOKED', bg: colors.violetSoft, fg: colors.violet },
-  visit_done: { label: 'VISIT DONE', bg: colors.violetSoft, fg: colors.violet },
-  estimating: { label: 'ESTIMATING', bg: colors.tan, fg: colors.inkSoft },
-  won: { label: 'WON', bg: colors.oliveSoft, fg: colors.success },
-  lost: { label: 'NOT INTERESTED', bg: colors.dangerSoft, fg: colors.danger },
+const LEAD_DOT: Record<LeadStatus, string> = {
+  new: colors.sun,
+  contacted: colors.gold,
+  interested: colors.sage,
+  scheduled: colors.olive,
+  visit_done: colors.olive,
+  estimating: colors.oliveMid,
+  won: colors.oliveDeep,
+  lost: colors.danger,
 };
-
-/** "4521 Troost Ave · 64110" — the street line and the ZIP, for a lead row. */
-function shortAddress(r: WorkspaceRecord): string | null {
-  const a = r.address?.trim();
-  if (!a) return null;
-  const street = a.split(',')[0].trim();
-  const zip = zipOf(r);
-  return zip && !street.endsWith(zip) ? `${street} · ${zip}` : street;
+function statusOf(r: WorkspaceRecord, salesView: boolean): { label: string; dot: string } {
+  if (r.kind === 'lead') {
+    const status = r.lead?.status ?? 'new';
+    // Reps call an untouched lead a Prospect, as the right column does.
+    const label = status === 'new' ? (salesView ? 'Prospect' : 'New') : (LEAD_STATUS_LABEL[status] ?? status);
+    return { label, dot: LEAD_DOT[status] ?? colors.sage };
+  }
+  if (r.currentJob) {
+    const unpaid = r.serviceStatus === 'unpaid' ? ' · Not paid' : '';
+    return {
+      label: `${r.currentJob.stage ?? 'No stage'}${unpaid}`,
+      dot: r.currentJob.stage === 'Complete' ? colors.oliveDeep : colors.sage,
+    };
+  }
+  if (r.referral) return { label: r.customer?.business_name ?? 'Referral partner', dot: colors.sage };
+  return { label: 'No jobs yet', dot: colors.borderStrong };
 }
 
 /**
  * The left column: everyone, most recent contact first, with search and a
  * Customers / Leads lens. One row per relationship — a customer or a lead —
- * showing the thing you need to decide whether to open it: current job and
- * stage (or the lead's funnel status), when you last spoke, unread texts,
- * STOP.
+ * and since 2026-12-28 (Devon) the same five things on every row: the name,
+ * who it is assigned to, the status, and the two tags (lib/crmTags.ts). When
+ * you last spoke, unread texts and STOP stay in the corner.
  *
  * Pattern: Chatwoot's conversation list (recency-ordered, unread state on the
  * row, search on top) applied to records rather than conversations, because
@@ -66,9 +71,10 @@ function shortAddress(r: WorkspaceRecord): string | null {
  *
  * A fifth lens, Jobs (2026-09-12), keeps this list as it is and asks the
  * workspace to swap its centre and detail columns for the Pipeline's
- * stage-column board. The lens chips and the selected-row accent take the
- * CRM hub's purple; the Jobs chip alone takes the Pipeline's blue when
- * selected, because what it opens is the Pipeline.
+ * stage-column board.
+ *
+ * COLOURS (2026-12-28): the head is the truck's evergreen with the selected
+ * lens in gold; rows sit on cream, the open one on white with a gold edge.
  *
  * SALES VIEW (2026-10-05, `salesView`): a sales rep's lenses are All ·
  * Prospects (leads nobody has contacted) · Leads (contacted onward) ·
@@ -83,37 +89,35 @@ function shortAddress(r: WorkspaceRecord): string | null {
 
 export type ListMode = RecordFilter | 'tasks' | 'jobs';
 
-/**
- * One lens chip. The kit's `Chip` has fixed tones and none of them is the
- * CRM hub's purple, so the lens row draws its own — same shape, same 28px
- * hit height, the hub colour for the fill.
- */
+/** One lens chip, drawn on the evergreen head: gold when it is the one showing. */
 function LensChip({
   label,
   selected,
   onPress,
-  hue = hubColors.crm,
   attention = false,
   large = false,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
-  hue?: { fg: string; bg: string; deep: string };
   /** Unselected but wants a look: the Tasks chip with something due. */
   attention?: boolean;
   /** Phone: 44 pt tall. */
   large?: boolean;
 }) {
-  const bg = selected ? hue.fg : attention ? colors.amberSoft : hue.bg;
-  const fg = selected ? colors.textInverse : attention ? colors.amberDeep : hue.deep;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.lens, large && styles.lensLarge, { backgroundColor: bg }, pressed && styles.pressed]}>
-      <Text style={[styles.lensText, { color: fg }]} numberOfLines={1}>
+      style={({ pressed }) => [
+        styles.lens,
+        large && styles.lensLarge,
+        attention && styles.lensAttention,
+        selected && styles.lensOn,
+        pressed && styles.pressed,
+      ]}>
+      <Text style={[styles.lensText, attention && styles.lensTextAttention, selected && styles.lensTextOn]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -166,7 +170,7 @@ export function RecordList({
 }: {
   records: WorkspaceRecord[];
   /** `prospects` / `working` split `leads` for the sales view. */
-  total: { customers: number; leads: number; prospects: number; working: number; notInterested: number; referral: number };
+  total: { customers: number; leads: number; prospects: number; working: number; notInterested: number; referral: number; coldCalls: number };
   selectedKey: string | null;
   onSelect: (record: WorkspaceRecord) => void;
   search: string;
@@ -194,10 +198,10 @@ export function RecordList({
   /** Shown in place of the list (the open Filter & sort panel). */
   replaceList?: ReactNode;
   /**
-   * Admins + sales managers (2026-10-07): who owns a lead, shown as a chip on
-   * its row ("Jamie", "Unassigned"). null = no chip (customers).
+   * Admins + sales managers: who the record is assigned to ("Jamie",
+   * "Unassigned"). null = nobody to name (a customer with no rep).
    */
-  ownerOf?: (record: WorkspaceRecord) => { label: string; color: string } | null;
+  ownerOf?: (record: WorkspaceRecord) => { label: string; assigned: boolean } | null;
   /** Admins: leads nobody has been given — shows the Unassigned lens. */
   unassignedCount?: number;
   /** Shown above the list (the Unassigned lens's bulk-assign bar). */
@@ -309,58 +313,18 @@ export function RecordList({
   const renderRowBody = (item: WorkspaceRecord) => {
     const selected = item.key === selectedKey;
     const unread = item.unread > 0;
+    const owner = ownerOf?.(item) ?? null;
+    const status = statusOf(item, salesView);
     return (
       <Pressable
         onPress={() => onSelect(item)}
         style={({ pressed }) => [styles.row, swipeable && styles.rowOpaque, selected && styles.rowSelected, pressed && styles.rowPressed]}>
         <View style={[styles.accent, selected && styles.accentSelected]} />
-        <CustomerAvatar customer={{ id: item.id, name: item.name }} size={36} url={null} />
+        <CustomerAvatar customer={{ id: item.id, name: item.name }} size={36} url={null} brand />
         <View style={styles.rowBody}>
           <View style={styles.rowTop}>
             <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
               {item.name}
-            </Text>
-            <Text style={styles.time}>{relativeTime(item.lastActivityAt)}</Text>
-          </View>
-          <View style={styles.rowBottom}>
-            {item.kind === 'lead' ? (
-              <View style={[styles.leadPill, { backgroundColor: (LEAD_PILL[item.lead?.status ?? 'new'] ?? LEAD_PILL.new).bg }]}>
-                <Text style={[styles.leadPillText, { color: (LEAD_PILL[item.lead?.status ?? 'new'] ?? LEAD_PILL.new).fg }]}>
-                  {(LEAD_PILL[item.lead?.status ?? 'new'] ?? LEAD_PILL.new).label}
-                </Text>
-              </View>
-            ) : null}
-            {item.lead?.temperature && TEMPERATURE_META[item.lead.temperature] ? (
-              <Ionicons
-                name={TEMPERATURE_META[item.lead.temperature].icon}
-                size={13}
-                color={TEMPERATURE_META[item.lead.temperature].color}
-                accessibilityLabel={TEMPERATURE_META[item.lead.temperature].label}
-              />
-            ) : null}
-            {(() => {
-              // Hail in the last 90 days (storm coverage, 2026-10-09).
-              const at = item.lead?.last_hail_at ?? item.customer?.last_hail_at ?? null;
-              if (!hailWithin(at, 90)) return null;
-              return (
-                <View style={styles.hailPill}>
-                  <Ionicons name="thunderstorm" size={10} color={colors.ocean} />
-                  <Text style={styles.hailPillText}>
-                    Hail {new Date(at as string).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                  </Text>
-                </View>
-              );
-            })()}
-            {ownerOf && ownerOf(item) ? (
-              <View style={[styles.ownerPill, { borderColor: ownerOf(item)!.color }]}>
-                <Text style={[styles.ownerPillText, { color: ownerOf(item)!.color }]} numberOfLines={1}>
-                  {ownerOf(item)!.label}
-                </Text>
-              </View>
-            ) : null}
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {(item.kind === 'lead' ? shortAddress(item) : item.subtitle ?? item.address) ??
-                (item.phoneE164 ? formatPhone(item.phoneE164) : '')}
             </Text>
             {item.optedOut ? (
               <View style={styles.stopPill}>
@@ -372,7 +336,20 @@ export function RecordList({
                 <Text style={styles.unreadPillText}>{item.unread}</Text>
               </View>
             ) : null}
+            <Text style={styles.time}>{relativeTime(item.lastActivityAt)}</Text>
           </View>
+          <View style={styles.rowMiddle}>
+            {owner ? (
+              <Text style={[styles.owner, !owner.assigned && styles.ownerNobody]} numberOfLines={1}>
+                {owner.label}
+              </Text>
+            ) : null}
+            <View style={[styles.statusDot, { backgroundColor: status.dot }]} />
+            <Text style={styles.status} numberOfLines={1}>
+              {status.label}
+            </Text>
+          </View>
+          <TagPills {...tagsOf(item)} />
         </View>
       </Pressable>
     );
@@ -403,14 +380,14 @@ export function RecordList({
           <Text style={styles.kbd}>/</Text>
         ) : null}
         {/* CRM alerts on the phone (2026-11-08): texts, leads, tasks, emails. */}
-        {compact ? null : <AlertsBell color={hubColors.crm.fg} size={21} />}
+        {compact ? null : <AlertsBell color={crmBrand.fg} size={21} />}
         {onNewLead ? (
           <Pressable
             onPress={onNewLead}
             hitSlop={6}
             accessibilityLabel={salesView ? 'New prospect' : 'New lead'}
             style={({ pressed }) => [styles.newLead, compact && styles.roundLarge, pressed && styles.pressed]}>
-            <Ionicons name="person-add-outline" size={19} color={hubColors.crm.fg} />
+            <Ionicons name="person-add-outline" size={19} color={crmBrand.fg} />
           </Pressable>
         ) : null}
         {onFilter ? (
@@ -419,7 +396,7 @@ export function RecordList({
             hitSlop={6}
             accessibilityLabel={filterCount ? `Filter and sort, ${filterCount} on` : 'Filter and sort'}
             style={({ pressed }) => [styles.newLead, compact && styles.roundLarge, filterCount > 0 && styles.filterOn, pressed && styles.pressed]}>
-            <Ionicons name="options-outline" size={19} color={filterCount > 0 ? colors.white : hubColors.crm.fg} />
+            <Ionicons name="options-outline" size={19} color={filterCount > 0 ? colors.textOnAction : crmBrand.fg} />
             {filterCount > 0 ? <Text style={styles.filterBadge}>{filterCount}</Text> : null}
           </Pressable>
         ) : null}
@@ -429,7 +406,7 @@ export function RecordList({
             hitSlop={6}
             accessibilityLabel="Import leads"
             style={({ pressed }) => [styles.newLead, compact && styles.roundLarge, pressed && styles.pressed]}>
-            <Ionicons name="cloud-upload-outline" size={19} color={hubColors.crm.fg} />
+            <Ionicons name="cloud-upload-outline" size={19} color={crmBrand.fg} />
           </Pressable>
         ) : null}
       </View>
@@ -437,8 +414,8 @@ export function RecordList({
 
   // Every lens this person has, in order — the wide row draws them all; the
   // phone shows the first three and puts the rest in the More sheet.
-  const lensList: { key: ListMode; label: string; attention?: boolean; hue?: { fg: string; bg: string; deep: string } }[] = [
-    { key: 'all', label: `All ${total.customers + total.leads + total.referral}` },
+  const lensList: { key: ListMode; label: string; attention?: boolean }[] = [
+    { key: 'all', label: `All ${total.customers + total.leads + total.coldCalls + total.referral}` },
     ...(salesView
       ? [
           { key: 'prospect' as ListMode, label: `Prospects ${total.prospects}` },
@@ -448,6 +425,9 @@ export function RecordList({
       : [
           { key: 'customer' as ListMode, label: `Customers ${total.customers}` },
           { key: 'lead' as ListMode, label: `Leads ${total.leads}` },
+          ...(total.coldCalls > 0 || kind === 'cold_call'
+            ? [{ key: 'cold_call' as ListMode, label: `Cold calls ${total.coldCalls}` }]
+            : []),
         ]),
     ...(unassignedCount !== undefined && (unassignedCount > 0 || kind === 'unassigned')
       ? [{ key: 'unassigned' as ListMode, label: `Unassigned ${unassignedCount}`, attention: unassignedCount > 0 && kind !== 'unassigned' }]
@@ -461,7 +441,7 @@ export function RecordList({
     ...(tasksPane
       ? [{ key: 'tasks' as ListMode, label: taskBadge ? `Tasks ${taskBadge}` : 'Tasks', attention: taskBadge > 0 && kind !== 'tasks' }]
       : []),
-    ...(jobsLens ? [{ key: 'jobs' as ListMode, label: jobCount != null ? `Jobs ${jobCount}` : 'Jobs', hue: hubColors.pipeline }] : []),
+    ...(jobsLens ? [{ key: 'jobs' as ListMode, label: jobCount != null ? `Jobs ${jobCount}` : 'Jobs'}] : []),
   ];
   const topLenses = lensList.slice(0, 3);
   const moreLenses = lensList.slice(3);
@@ -489,7 +469,7 @@ export function RecordList({
         ) : null}
       </ScrollView>
       <View style={styles.bellBox}>
-        <AlertsBell color={hubColors.crm.fg} size={22} />
+        <AlertsBell color={colors.brassOnDark} size={22} />
       </View>
       <EditorSheet visible={moreOpen} title="Show" onClose={() => setMoreOpen(false)}>
         <View style={styles.moreList}>
@@ -512,69 +492,17 @@ export function RecordList({
 
   return (
     <View style={[styles.column, keyboardLift > 0 && { paddingBottom: keyboardLift }]}>
-      {compact ? compactLenses : searchRow}
-      {compact ? null : (
-      <View style={styles.filters}>
-        <LensChip label={`All ${total.customers + total.leads + total.referral}`} selected={kind === 'all'} onPress={() => onKind('all')} />
-        {salesView ? (
-          <>
-            <LensChip label={`Prospects ${total.prospects}`} selected={kind === 'prospect'} onPress={() => onKind('prospect')} />
-            <LensChip label={`Leads ${total.working}`} selected={kind === 'working'} onPress={() => onKind('working')} />
-            <LensChip label={`Customers ${total.customers}`} selected={kind === 'customer'} onPress={() => onKind('customer')} />
-            {unassignedCount !== undefined && (unassignedCount > 0 || kind === 'unassigned') ? (
-              <LensChip
-                label={`Unassigned ${unassignedCount}`}
-                selected={kind === 'unassigned'}
-                attention={unassignedCount > 0 && kind !== 'unassigned'}
-                onPress={() => onKind('unassigned')}
-              />
-            ) : null}
-          </>
-        ) : (
-          <>
-            <LensChip label={`Customers ${total.customers}`} selected={kind === 'customer'} onPress={() => onKind('customer')} />
-            <LensChip label={`Leads ${total.leads}`} selected={kind === 'lead'} onPress={() => onKind('lead')} />
-            {unassignedCount !== undefined && (unassignedCount > 0 || kind === 'unassigned') ? (
-              <LensChip
-                label={`Unassigned ${unassignedCount}`}
-                selected={kind === 'unassigned'}
-                attention={unassignedCount > 0 && kind !== 'unassigned'}
-                onPress={() => onKind('unassigned')}
-              />
-            ) : null}
-          </>
-        )}
-        {total.notInterested > 0 || kind === 'not_interested' ? (
-          <LensChip
-            label={`Not interested ${total.notInterested}`}
-            selected={kind === 'not_interested'}
-            onPress={() => onKind('not_interested')}
-          />
-        ) : null}
-        {total.referral > 0 || kind === 'referral' ? (
-          <LensChip
-            label={`Referral network ${total.referral}`}
-            selected={kind === 'referral'}
-            onPress={() => onKind('referral')}
-          />
-        ) : null}
-        {tasksPane ? (
-          <LensChip
-            label={taskBadge ? `Tasks ${taskBadge}` : 'Tasks'}
-            selected={kind === 'tasks'}
-            attention={taskBadge > 0 && kind !== 'tasks'}
-            onPress={() => onKind('tasks')}
-          />
-        ) : null}
-        {jobsLens ? (
-          <LensChip
-            label={jobCount != null ? `Jobs ${jobCount}` : 'Jobs'}
-            selected={kind === 'jobs'}
-            hue={hubColors.pipeline}
-            onPress={() => onKind('jobs')}
-          />
-        ) : null}
-      </View>
+      {compact ? (
+        compactLenses
+      ) : (
+        <View style={styles.headGround}>
+          {searchRow}
+          <View style={styles.filters}>
+            {lensList.map((l) => (
+              <LensChip key={l.key} label={l.label} selected={kind === l.key} attention={l.attention} onPress={() => onKind(l.key)} />
+            ))}
+          </View>
+        </View>
       )}
       {kind !== 'tasks' && !replaceList && listHeader ? listHeader : null}
       {kind !== 'tasks' && replaceList ? (
@@ -629,21 +557,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
     paddingHorizontal: spacing.sm,
-    paddingBottom: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm + 2,
   },
   lens: {
-    height: 36,
-    paddingHorizontal: spacing.md,
+    height: 30,
+    paddingHorizontal: spacing.sm + 4,
     borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.oliveLine,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  lensText: { fontSize: 14, fontWeight: '700' },
+  lensOn: { backgroundColor: colors.sun, borderColor: colors.sun },
+  lensAttention: { borderColor: colors.brassOnDark },
+  lensText: { color: colors.textOnDark, fontSize: 13, fontWeight: '700' },
+  lensTextAttention: { color: colors.brassOnDark },
+  lensTextOn: { color: colors.textOnAction, fontWeight: '800' },
+  headGround: { backgroundColor: crmBrand.ground, paddingTop: 2, borderBottomWidth: 3, borderBottomColor: colors.sun },
   lensLarge: { height: TOUCH },
   flexOne: { flex: 1 },
-  compactTop: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.xs },
+  compactTop: { backgroundColor: crmBrand.ground, borderBottomWidth: 3, borderBottomColor: colors.sun, flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.xs },
   compactChips: { gap: spacing.sm, paddingHorizontal: spacing.sm, alignItems: 'center' },
   bellBox: { minWidth: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: spacing.xs },
   moreList: { gap: 2 },
@@ -660,12 +596,12 @@ const styles = StyleSheet.create({
   swipeActions: { flexDirection: 'row', alignItems: 'stretch' },
   swipeAction: { width: 76, alignItems: 'center', justifyContent: 'center', gap: 3 },
   swipeCall: { backgroundColor: colors.sun },
-  swipeTextBg: { backgroundColor: colors.ocean },
+  swipeTextBg: { backgroundColor: colors.oliveMid },
   swipeContacted: { backgroundColor: colors.olive },
   swipeText: { fontSize: 11, fontWeight: '800' },
   swipeTextDark: { color: colors.textInverse },
   swipeTextOnAction: { color: colors.textOnAction },
-  newLead: { width: 36, height: 36, flexShrink: 0, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: hubColors.crm.bg },
+  newLead: { width: 36, height: 36, flexShrink: 0, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: crmBrand.bg },
   kbd: {
     color: colors.inkSoft,
     fontSize: 10,
@@ -688,30 +624,29 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
   },
-  rowSelected: { backgroundColor: colors.surface },
+  rowSelected: { backgroundColor: colors.card },
   rowOpaque: { backgroundColor: colors.canvas },
-  accent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: 'transparent', marginRight: -2 },
-  accentSelected: { backgroundColor: hubColors.crm.fg },
-  rowPressed: { backgroundColor: hubColors.crm.bg },
-  rowBody: { flex: 1, gap: 2 },
+  accent: { width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: 'transparent', marginRight: -2 },
+  accentSelected: { backgroundColor: colors.sun },
+  rowPressed: { backgroundColor: crmBrand.bg },
+  rowBody: { flex: 1, minWidth: 0, gap: 3 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   name: { flex: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
   nameUnread: { fontWeight: '800' },
+  rowMiddle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  owner: { flexShrink: 1, color: crmBrand.fg, fontSize: 12, fontWeight: '800' },
+  ownerNobody: { color: colors.accentBrass, fontWeight: '700' },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  status: { flexShrink: 1, color: colors.inkSoft, fontSize: 12, fontWeight: '600' },
   time: { color: colors.inkSoft, fontSize: 11, fontWeight: '600' },
-  rowBottom: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  subtitle: { flex: 1, color: colors.inkSoft, fontSize: 12, fontWeight: '500' },
-  hailPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.skySoft, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
-  hailPillText: { color: colors.ocean, fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
-  leadPill: { backgroundColor: colors.amberSoft, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
-  leadPillText: { color: colors.amberDeep, fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  stopPill: { backgroundColor: colors.coralSoft, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
-  stopPillText: { color: colors.coralDeep, fontSize: 9, fontWeight: '800' },
+  stopPill: { backgroundColor: colors.dangerSoft, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
+  stopPillText: { color: colors.danger, fontSize: 9, fontWeight: '800' },
   unreadPill: {
     minWidth: 18,
     height: 18,
     borderRadius: 9,
     paddingHorizontal: 5,
-    backgroundColor: hubColors.crm.fg,
+    backgroundColor: crmBrand.fg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -719,9 +654,6 @@ const styles = StyleSheet.create({
   empty: { color: colors.inkSoft, fontSize: 13, fontWeight: '600', textAlign: 'center', padding: spacing.lg },
   pressed: { opacity: 0.6 },
   // Filter button lit up while filters are on, with their count (2026-10-07).
-  filterOn: { backgroundColor: hubColors.crm.fg, flexDirection: 'row', gap: 3, width: undefined, paddingHorizontal: 10 },
-  filterBadge: { color: colors.white, fontSize: 13, fontWeight: '800' },
-  // Lead owner chip (admins + sales managers, 2026-10-07).
-  ownerPill: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, maxWidth: 90 },
-  ownerPillText: { fontSize: 9, fontWeight: '800' },
+  filterOn: { backgroundColor: colors.sun, flexDirection: 'row', gap: 3, width: undefined, paddingHorizontal: 10 },
+  filterBadge: { color: colors.textOnAction, fontSize: 13, fontWeight: '800' },
 });

@@ -361,7 +361,7 @@ export function VisitCard({
   }, [load]);
 
   if (visit === 'loading') {
-    return <ActivityIndicator color={colors.ocean} />;
+    return <ActivityIndicator color={colors.olive} />;
   }
   if (!visit) {
     return <Text style={styles.meta}>The booked visit could not be loaded.</Text>;
@@ -409,7 +409,7 @@ export function VisitCard({
   return (
     <View style={styles.box}>
       <View style={styles.headRow}>
-        <Ionicons name={open ? 'calendar-outline' : 'checkmark-circle'} size={16} color={open ? colors.ocean : colors.olive} />
+        <Ionicons name={open ? 'calendar-outline' : 'checkmark-circle'} size={16} color={open ? colors.olive : colors.olive} />
         <Text style={styles.title}>
           {visit.kind ?? 'Visit'} · {visit.jobNumber ?? ''}
         </Text>
@@ -441,7 +441,7 @@ export function VisitCard({
             <View style={styles.chips}>
               <Chip
                 label={copied ? 'Copied' : 'Copy'}
-                tone="ocean"
+                tone="olive"
                 icon="copy-outline"
                 onPress={() => {
                   void Clipboard.setStringAsync(link).then(() => setCopied(true));
@@ -452,7 +452,7 @@ export function VisitCard({
                 // number — never the rep's personal phone (2026-10-05).
                 <Chip
                   label={texting ? 'Texting…' : texted ? 'Texted ✓' : 'Text it'}
-                  tone="ocean"
+                  tone="olive"
                   icon="chatbubble-outline"
                   onPress={
                     texting || texted
@@ -472,7 +472,7 @@ export function VisitCard({
               {person?.email ? (
                 <Chip
                   label="Email"
-                  tone="ocean"
+                  tone="olive"
                   icon="mail-outline"
                   onPress={() => {
                     const subject = encodeURIComponent('Your DC Solar service plan — save your card');
@@ -499,7 +499,7 @@ export function VisitCard({
         <View style={styles.chips}>
           <Chip
             label="Reschedule"
-            tone="ocean"
+            tone="olive"
             icon="calendar-outline"
             onPress={() => {
               setDate(visit.date ?? isoPlusDays(1));
@@ -628,12 +628,12 @@ const styles = StyleSheet.create({
   full: { color: colors.danger },
   open: { color: colors.olive },
   linkBox: { gap: spacing.xs, padding: spacing.sm, borderRadius: radii.sm, backgroundColor: colors.surface },
-  linkText: { color: colors.ocean, fontSize: 12, fontWeight: '600' },
-  tagPaid: { backgroundColor: colors.mintSoft },
-  tagUnpaid: { backgroundColor: colors.coralSoft },
+  linkText: { color: colors.olive, fontSize: 12, fontWeight: '600' },
+  tagPaid: { backgroundColor: colors.sageSoft },
+  tagUnpaid: { backgroundColor: colors.dangerSoft },
   tagText: { fontSize: 11, fontWeight: '800' },
-  tagTextPaid: { color: colors.mintDeep },
-  tagTextUnpaid: { color: colors.coralDeep },
+  tagTextPaid: { color: colors.sageDeep },
+  tagTextUnpaid: { color: colors.danger },
   error: { color: colors.danger, fontSize: 12, fontWeight: '700' },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
   cancel: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radii.pill },

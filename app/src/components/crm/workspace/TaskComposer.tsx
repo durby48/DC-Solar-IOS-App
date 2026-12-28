@@ -107,7 +107,7 @@ export function TaskComposer({
             ['none', 'No date'],
           ] as [Due, string][]
         ).map(([key, label]) => (
-          <Chip key={key} label={label} tone="ocean" selected={due === key} onPress={() => setDue(key)} />
+          <Chip key={key} label={label} tone="olive" selected={due === key} onPress={() => setDue(key)} />
         ))}
       </View>
       {due === 'date' ? (

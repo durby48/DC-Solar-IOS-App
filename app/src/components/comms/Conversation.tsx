@@ -19,7 +19,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, shadows, spacing } from '@/constants/theme';
 import {
   MMS_MAX_ATTACHMENTS,
   NOT_CONFIGURED_SMS,
@@ -109,6 +109,7 @@ export function Conversation({
   banner,
   keyboardOffset,
   autoFocus = false,
+  brand = false,
 }: {
   target: ConversationTarget;
   /** What the composer placeholder calls them. */
@@ -137,7 +138,11 @@ export function Conversation({
    */
   keyboardOffset?: number;
   autoFocus?: boolean;
+  /** The CRM workspace: evergreen where the Messages screens use blue (2026-12-28). */
+  brand?: boolean;
 }) {
+  const tint = brand ? crmBrand.fg : colors.ocean;
+  const soft = brand ? brandStyles.soft : null;
   const [messages, setMessages] = useState<CommsMessage[]>([]);
   const [loading, setLoading] = useState(true);
   // On a phone-sized screen the thread fills it, and the keypad button would
@@ -159,8 +164,8 @@ export function Conversation({
   const [measuredTop, setMeasuredTop] = useState(0);
   const measureTop = useCallback((e: LayoutChangeEvent) => {
     // The event's target is the host view: its position on screen.
-    const host = e.target as unknown as { measureInWindow?: View['measureInWindow'] };
-    host.measureInWindow?.((_x, y) => {
+    const host = e.target as unknown as { measureInWindow?: View['measureInWindow'] } | undefined;
+    host?.measureInWindow?.((_x, y) => {
       if (Number.isFinite(y)) setMeasuredTop((prev) => (Math.abs(prev - y) < 1 ? prev : y));
     });
   }, []);
@@ -335,7 +340,7 @@ export function Conversation({
       <Pressable
         onPress={() => setExpandedId(expanded ? null : item.id)}
         style={[styles.bubbleRow, outbound ? styles.bubbleRowOut : styles.bubbleRowIn]}>
-        <View style={[styles.bubble, outbound ? styles.bubbleOut : styles.bubbleIn]}>
+        <View style={[styles.bubble, outbound ? styles.bubbleOut : styles.bubbleIn, outbound && soft]}>
           {item.media_urls.map((url) => (
             <Image
               key={url}
@@ -445,7 +450,7 @@ export function Conversation({
           ))}
           {attaching ? (
             <View style={[styles.attachThumb, styles.attachThumbBusy]}>
-              <ActivityIndicator color={colors.ocean} size="small" />
+              <ActivityIndicator color={tint} size="small" />
             </View>
           ) : null}
         </ScrollView>
@@ -455,16 +460,16 @@ export function Conversation({
           onPress={() => void pickAttachments()}
           disabled={attaching || sending}
           accessibilityLabel="Attach a picture"
-          style={({ pressed }) => [styles.attachButton, (pressed || attaching) && styles.pressed]}>
-          <Ionicons name="image" size={16} color={colors.ocean} />
+          style={({ pressed }) => [styles.attachButton, soft, (pressed || attaching) && styles.pressed]}>
+          <Ionicons name="image" size={16} color={tint} />
           {attachments.length > 0 ? <Text style={styles.attachCount}>{attachments.length}</Text> : null}
         </Pressable>
         {templates.length > 0 ? (
           <Pressable
             onPress={() => setShowTemplates((v) => !v)}
             accessibilityLabel="Saved texts"
-            style={({ pressed }) => [styles.templateChip, pressed && styles.pressed]}>
-            <Ionicons name="albums" size={14} color={colors.ocean} />
+            style={({ pressed }) => [styles.templateChip, soft, pressed && styles.pressed]}>
+            <Ionicons name="albums" size={14} color={tint} />
           </Pressable>
         ) : null}
         <TextInput
@@ -500,7 +505,7 @@ export function Conversation({
       {banner}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.ocean} />
+          <ActivityIndicator color={tint} />
         </View>
       ) : (
         <FlatList
@@ -519,7 +524,7 @@ export function Conversation({
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           keyboardShouldPersistTaps="handled"
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ocean} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tint} />
           }
           ListEmptyComponent={
             <View style={styles.emptyThread}>
@@ -725,3 +730,5 @@ const styles = StyleSheet.create({
   noticeText: { flex: 1, color: colors.inkSoft, fontSize: 13, fontWeight: '600' },
   pressed: { opacity: 0.6 },
 });
+
+const brandStyles = StyleSheet.create({ soft: { backgroundColor: crmBrand.bg } });

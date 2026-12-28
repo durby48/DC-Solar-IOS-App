@@ -98,6 +98,9 @@ export interface Lead {
   /** County assessor owner of record. */
   building_owner?: string | null;
   website?: string | null;
+  /** CRM tags (2026-12-28). null = automatic, '' = none. See lib/crmTags.ts. */
+  tag_type?: string | null;
+  tag_service?: string | null;
 }
 
 export interface SalesRep {
@@ -326,7 +329,7 @@ export async function fetchOpenLeads(): Promise<Lead[]> {
     const { data, error } = await supabase
       .from('leads')
       .select(
-        'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website',
+        'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website, tag_type, tag_service',
       )
       .eq('company', COMPANY)
       .is('removed_at', null)

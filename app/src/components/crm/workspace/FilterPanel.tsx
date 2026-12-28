@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { colors, hubColors, radii, spacing } from '@/constants/theme';
+import { colors, crmBrand, radii, spacing } from '@/constants/theme';
 import { TEMPERATURE_META, TEMPERATURES } from '@/lib/leadTemperature';
 import { firstName } from '@/lib/staffNames';
 import {
@@ -319,7 +319,7 @@ export function ActiveFilters({
           <Text style={styles.activeText} numberOfLines={1}>
             {c.label}
           </Text>
-          <Ionicons name="close" size={12} color={hubColors.crm.deep} />
+          <Ionicons name="close" size={12} color={crmBrand.deep} />
         </Pressable>
       ))}
       <Pressable onPress={onOpen} style={({ pressed }) => [styles.edit, pressed && styles.pressed]}>
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   title: { color: colors.ink, fontSize: 15, fontWeight: '800' },
-  clear: { color: colors.ocean, fontSize: 13, fontWeight: '800' },
+  clear: { color: colors.olive, fontSize: 13, fontWeight: '800' },
   scroll: { flex: 1 },
   body: { padding: spacing.md, gap: spacing.xs, paddingBottom: spacing.lg },
   section: { color: colors.inkSoft, fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', marginTop: spacing.sm },
@@ -357,9 +357,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
   },
   searchInput: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '600', paddingVertical: 7 },
-  pill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: hubColors.crm.bg, maxWidth: 260 },
-  pillOn: { backgroundColor: hubColors.crm.fg },
-  pillText: { color: hubColors.crm.deep, fontSize: 12, fontWeight: '700' },
+  pill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: crmBrand.bg, maxWidth: 260 },
+  pillOn: { backgroundColor: crmBrand.fg },
+  pillText: { color: crmBrand.deep, fontSize: 12, fontWeight: '700' },
   pillTextOn: { color: colors.white },
   done: {
     margin: spacing.md,
@@ -379,11 +379,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     borderRadius: radii.pill,
-    backgroundColor: hubColors.crm.bg,
+    backgroundColor: crmBrand.bg,
     maxWidth: 220,
   },
-  activeText: { color: hubColors.crm.deep, fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  activeText: { color: crmBrand.deep, fontSize: 12, fontWeight: '700', flexShrink: 1 },
   edit: { paddingHorizontal: spacing.sm, paddingVertical: 4 },
-  editText: { color: colors.ocean, fontSize: 12, fontWeight: '800' },
+  editText: { color: colors.olive, fontSize: 12, fontWeight: '800' },
   pressed: { opacity: 0.6 },
 });
