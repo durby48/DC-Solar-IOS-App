@@ -14,13 +14,13 @@ import {
   View,
 } from 'react-native';
 
+import { ConvertLeadSheet } from '@/components/crm/ConvertLeadSheet';
 import { CustomerAvatar } from '@/components/CustomerAvatar';
 import { Chip, WheelPickerSheet, type WheelOption } from '@/components/ui';
 import { colors, radii, shadows, spacing, typography } from '@/constants/theme';
 import { fetchEnrolledCustomerIds } from '@/lib/account';
 import {
   addCustomer,
-  convertLeadToCustomer,
   fetchCrmCustomers,
   isReferralContact,
   fetchCustomerAvatarUrls,
@@ -181,7 +181,7 @@ export function CustomerList({
   const [showOpen, setShowOpen] = useState(false);
 
   const [openLeadId, setOpenLeadId] = useState<string | null>(null);
-  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [convertLead, setConvertLead] = useState<Lead | null>(null);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [addForm, setAddForm] = useState<FormState>(EMPTY_FORM);
@@ -400,36 +400,12 @@ export function CustomerList({
     }
   };
 
-  const convert = async (lead: Lead, withJob: boolean) => {
-    setStatus(null);
-    setConvertingId(lead.id);
-    const result = await convertLeadToCustomer(lead.id, { createJob: withJob });
-    setConvertingId(null);
-    if (!result.ok) {
-      notify(setStatus, 'error', 'Could not convert', result.message);
-      return;
-    }
-    setOpenLeadId(null);
-    await load();
-    notify(
-      setStatus,
-      result.warning ? 'error' : 'success',
-      result.warning ? 'Partly done' : 'Converted',
-      result.warning ??
-        (result.jobNumber
-          ? `${lead.name} is a customer now, with project ${result.jobNumber}.`
-          : `${lead.name} is a customer now.`),
-    );
-    router.push({ pathname: '/crm/[id]', params: { id: result.customerId } });
-  };
-
   // -------------------------------------------------------------------------
   // Render pieces
   // -------------------------------------------------------------------------
 
   const renderLead = (lead: Lead) => {
     const open = openLeadId === lead.id;
-    const busy = convertingId === lead.id;
     return (
       <View key={lead.id} style={styles.leadCard}>
         <Pressable
@@ -461,30 +437,13 @@ export function CustomerList({
             {lead.email ? <Text style={styles.leadDetail}>{lead.email}</Text> : null}
             {lead.notes ? <Text style={styles.leadDetail}>{lead.notes}</Text> : null}
             {isAdmin ? (
-              <>
-                <Pressable
-                  onPress={() => void convert(lead, false)}
-                  disabled={busy}
-                  style={({ pressed }) => [styles.leadAction, pressed && styles.rowPressed]}>
-                  {busy ? (
-                    <ActivityIndicator size="small" color={colors.ocean} />
-                  ) : (
-                    <Ionicons name="person-add" size={15} color={colors.ocean} />
-                  )}
-                  <Text style={styles.leadActionText}>Add as customer</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void convert(lead, true)}
-                  disabled={busy}
-                  style={({ pressed }) => [styles.leadAction, pressed && styles.rowPressed]}>
-                  <Ionicons name="hammer" size={15} color={colors.ocean} />
-                  <Text style={styles.leadActionText}>Add as customer + open a project</Text>
-                </Pressable>
-                <Text style={styles.leadHint}>
-                  The lead is marked won last, so a half-finished conversion leaves it in the funnel
-                  where you will notice it.
-                </Text>
-              </>
+              <Pressable
+                onPress={() => setConvertLead(lead)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.leadAction, pressed && styles.rowPressed]}>
+                <Ionicons name="person-add" size={15} color={colors.ocean} />
+                <Text style={styles.leadActionText}>Make customer</Text>
+              </Pressable>
             ) : (
               <Text style={styles.leadHint}>Only owners and operators can convert a lead.</Text>
             )}
@@ -784,6 +743,19 @@ export function CustomerList({
         `ListHeaderComponent` re-renders on every data change, and a Modal
         that re-mounts mid-scroll loses the wheel's position.
       */}
+      {convertLead ? (
+        <ConvertLeadSheet
+          visible
+          lead={convertLead}
+          onClose={() => setConvertLead(null)}
+          onDone={(r) => {
+            setConvertLead(null);
+            setOpenLeadId(null);
+            void load();
+            router.push({ pathname: '/crm/[id]', params: { id: r.customerId } });
+          }}
+        />
+      ) : null}
       <WheelPickerSheet
         visible={sortOpen}
         title="Sort by"

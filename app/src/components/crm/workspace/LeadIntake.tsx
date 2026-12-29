@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, crmBrand, intakeColors, radii, spacing } from '@/constants/theme';
-import { convertLeadToCustomer } from '@/lib/crm';
 import { type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { getDocumentUrl } from '@/lib/data';
 import { isInquiry, parseIntake } from '@/lib/leadIntake';
@@ -84,16 +83,15 @@ export function IntakeAnswers({ record, canEdit }: { record: WorkspaceRecord; ca
 /** Pre-estimate PDFs and turning the lead into a customer. Admins only. */
 export function LeadConversion({
   record,
-  onConverted,
+  onConvert,
 }: {
   record: WorkspaceRecord;
-  onConverted: (customerId: string) => void;
+  /** Opens the convert box; absent once the lead has a job. */
+  onConvert?: () => void;
 }) {
   const router = useRouter();
   const [projections, setProjections] = useState<Projection[]>([]);
   const [opening, setOpening] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [converting, setConverting] = useState<'customer' | 'project' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const leadId = record.id;
 
@@ -102,7 +100,6 @@ export function LeadConversion({
   useEffect(() => {
     let live = true;
     setProjections([]);
-    setAsking(false);
     setError(null);
     void fetchProjections(leadId).then((rows) => {
       if (live) setProjections(rows);
@@ -133,20 +130,6 @@ export function LeadConversion({
     }
     setOpening(null);
   };
-
-  const convert = async (createJob: boolean) => {
-    setConverting(createJob ? 'project' : 'customer');
-    setError(null);
-    const result = await convertLeadToCustomer(leadId, { createJob });
-    setConverting(null);
-    if (!result.ok) {
-      setError(result.message);
-      return;
-    }
-    onConverted(result.customerId);
-  };
-
-  const done = record.lead?.status === 'won' || Boolean(record.lead?.converted_job_id);
 
   return (
     <View style={styles.block}>
@@ -180,40 +163,14 @@ export function LeadConversion({
         </Pressable>
       ))}
 
-      {done ? null : asking ? (
-        <View style={styles.confirm}>
-          <Text style={styles.confirmText}>
-            Make {record.name} a customer? The lead is marked Won and its texts, notes and tasks move over.
-          </Text>
-          <Pressable
-            onPress={() => void convert(true)}
-            disabled={converting !== null}
-            style={({ pressed }) => [styles.primary, (pressed || converting !== null) && styles.pressed]}>
-            {converting === 'project' ? (
-              <ActivityIndicator size="small" color={colors.textOnAction} />
-            ) : (
-              <Text style={styles.primaryText}>Convert and create project</Text>
-            )}
-          </Pressable>
-          <Pressable
-            onPress={() => void convert(false)}
-            disabled={converting !== null}
-            style={({ pressed }) => [styles.secondary, (pressed || converting !== null) && styles.pressed]}>
-            {converting === 'customer' ? (
-              <ActivityIndicator size="small" color={crmBrand.fg} />
-            ) : (
-              <Text style={styles.secondaryText}>Convert, no project yet</Text>
-            )}
-          </Pressable>
-          <Pressable onPress={() => setAsking(false)} disabled={converting !== null} hitSlop={6} style={styles.cancel}>
-            <Text style={styles.muted}>Cancel</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Pressable onPress={() => setAsking(true)} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
-          <Text style={styles.secondaryText}>Convert to customer</Text>
+      {onConvert ? (
+        <Pressable
+          onPress={onConvert}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+          <Text style={styles.secondaryText}>Make customer</Text>
         </Pressable>
-      )}
+      ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -233,10 +190,6 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   projection: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, minHeight: 30 },
   projectionText: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '700' },
-  confirm: { gap: spacing.sm, backgroundColor: colors.canvas, borderRadius: radii.sm, padding: spacing.sm + 2 },
-  confirmText: { color: colors.ink, fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  primary: { minHeight: 36, borderRadius: radii.pill, backgroundColor: colors.sun, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: colors.textOnAction, fontSize: 13, fontWeight: '800' },
   secondary: {
     minHeight: 36,
     borderRadius: radii.pill,
@@ -246,7 +199,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryText: { color: crmBrand.fg, fontSize: 13, fontWeight: '800' },
-  cancel: { alignSelf: 'center', paddingVertical: 2 },
   error: { color: colors.danger, fontSize: 12, fontWeight: '700' },
   pressed: { opacity: 0.6 },
 });

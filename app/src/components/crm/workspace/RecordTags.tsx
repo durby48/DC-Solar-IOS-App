@@ -6,7 +6,16 @@ import { FieldSelect } from '@/components/crm/workspace/FieldSelect';
 import { PanelSection } from '@/components/crm/workspace/PanelSection';
 import { TagPills } from '@/components/crm/workspace/TagPills';
 import { colors, crmBrand, radii, spacing } from '@/constants/theme';
-import { createCrmTag, setRecordTag, TAG_MAX, tagsOf, typeBlocked, type CrmTag, type TagKind } from '@/lib/crmTags';
+import {
+  createCrmTag,
+  setRecordTag,
+  TAG_MAX,
+  tagsOf,
+  TYPE_CUSTOMER,
+  typeBlocked,
+  type CrmTag,
+  type TagKind,
+} from '@/lib/crmTags';
 import { type WorkspaceRecord } from '@/lib/crmWorkspace';
 
 /**
@@ -22,6 +31,7 @@ export function RecordTags({
   canCreate,
   onChanged,
   onTagCreated,
+  onMakeCustomer,
 }: {
   record: WorkspaceRecord;
   tags: CrmTag[];
@@ -31,6 +41,8 @@ export function RecordTags({
   canCreate: boolean;
   onChanged: () => void;
   onTagCreated: (tag: CrmTag) => void;
+  /** A lead this user may convert: picking Customer opens the convert box. */
+  onMakeCustomer?: () => void;
 }) {
   const [open, setOpen] = useState<TagKind | null>(null);
   const [busy, setBusy] = useState<TagKind | null>(null);
@@ -64,6 +76,19 @@ export function RecordTags({
     onChanged();
   };
 
+  const converts = (kind: TagKind, label: string) =>
+    kind === 'type' && record.kind === 'lead' && onMakeCustomer !== undefined && label.toLowerCase() === TYPE_CUSTOMER.toLowerCase();
+
+  const choose = (kind: TagKind, label: string) => {
+    if (!converts(kind, label)) {
+      void apply(kind, label);
+      return;
+    }
+    setOpen(null);
+    setText('');
+    onMakeCustomer?.();
+  };
+
   const add = async (kind: TagKind) => {
     setBusy(kind);
     setError(null);
@@ -95,7 +120,7 @@ export function RecordTags({
     const exact = all.find((l) => l.toLowerCase() === q);
     const canAdd = canCreate && q !== '' && !exact;
     const enter = () => {
-      if (exact && !(kind === 'type' && typeBlocked(record, exact))) void apply(kind, exact);
+      if (exact && (converts(kind, exact) || !(kind === 'type' && typeBlocked(record, exact)))) choose(kind, exact);
       else if (canAdd) void add(kind);
     };
     return (
@@ -130,12 +155,13 @@ export function RecordTags({
           </Pressable>
         ) : null}
         {shown.map((label) => {
-          const blocked = kind === 'type' ? typeBlocked(record, label) : null;
+          const convert = converts(kind, label);
+          const blocked = kind === 'type' && !convert ? typeBlocked(record, label) : null;
           const selected = value?.toLowerCase() === label.toLowerCase();
           return (
             <Pressable
               key={label}
-              onPress={() => void apply(kind, label)}
+              onPress={() => choose(kind, label)}
               disabled={blocked !== null || selected}
               accessibilityRole="menuitem"
               accessibilityState={{ selected, disabled: blocked !== null }}
@@ -144,6 +170,7 @@ export function RecordTags({
                 {label}
               </Text>
               {blocked ? <Text style={styles.hint}>{blocked}</Text> : null}
+              {convert ? <Ionicons name="arrow-forward" size={15} color={crmBrand.fg} /> : null}
               {selected ? <Ionicons name="checkmark" size={15} color={crmBrand.fg} /> : null}
             </Pressable>
           );

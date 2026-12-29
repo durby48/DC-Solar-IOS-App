@@ -11,6 +11,7 @@ import { RecordMiniMap } from '@/components/map/RecordMiniMap';
 import { RecordSolarProposals } from '@/components/solar/RecordSolarProposals';
 import { IntakeAnswers, LeadConversion } from '@/components/crm/workspace/LeadIntake';
 import { openPanel, PanelSection } from '@/components/crm/workspace/PanelSection';
+import { ConvertLeadSheet } from '@/components/crm/ConvertLeadSheet';
 import { RecordTags } from '@/components/crm/workspace/RecordTags';
 import { FieldMenuRow, FieldSelect } from '@/components/crm/workspace/FieldSelect';
 import { ScriptPanel } from '@/components/crm/workspace/ScriptPanel';
@@ -191,6 +192,9 @@ export function DetailPanel({
   const [panels, setPanels] = useState('');
   const [segmentBusy, setSegmentBusy] = useState(false);
   const [panelsBusy, setPanelsBusy] = useState(false);
+  // Lead → customer (2026-12-29): the Type tag, Won and the Lead section's button all open it.
+  const [converting, setConverting] = useState(false);
+  const canConvert = record.kind === 'lead' && role?.isAdmin === true && !record.lead?.converted_job_id;
   const [openField, setOpenField] = useState<'status' | 'temp' | 'type' | 'panels' | null>(null);
 
   useEffect(() => {
@@ -205,6 +209,7 @@ export function DetailPanel({
     setShowPastAppts(false);
     setShowAllJobs(false);
     setOpenField(null);
+    setConverting(false);
     setForm({
       name: record.name,
       phone: record.phone ?? '',
@@ -274,6 +279,11 @@ export function DetailPanel({
     if (!record.lead || record.lead.status === status) return;
     // Visit booked / Visit done follow the service visit, never a tap.
     if (VISIT_DRIVEN_STATUSES.includes(status)) return;
+    // Won means they are a customer: say which one.
+    if (status === 'won' && canConvert) {
+      setConverting(true);
+      return;
+    }
     setStatusBusy(status);
     const result = await setLeadStatus(record.id, status);
     setStatusBusy(null);
@@ -356,7 +366,19 @@ export function DetailPanel({
         canCreate={canAssign}
         onChanged={onChanged}
         onTagCreated={onTagCreated}
+        onMakeCustomer={canConvert ? () => setConverting(true) : undefined}
       />
+      {record.kind === 'lead' ? (
+        <ConvertLeadSheet
+          visible={converting}
+          lead={record}
+          onClose={() => setConverting(false)}
+          onDone={(r) => {
+            setConverting(false);
+            onConverted(r.customerId);
+          }}
+        />
+      ) : null}
 
       {/* The call script (2026-10-12): one switch, filled in for this record. */}
       {record.kind === 'lead' || isSales ? <ScriptPanel record={record} /> : null}
@@ -645,7 +667,7 @@ export function DetailPanel({
             <Fact label="Not interested because" value={record.lead.lost_reason} />
           ) : null}
           <IntakeAnswers record={record} canEdit={role?.isAdmin === true} />
-          {role?.isAdmin ? <LeadConversion record={record} onConverted={onConverted} /> : null}
+          {role?.isAdmin ? <LeadConversion record={record} onConvert={canConvert ? () => setConverting(true) : undefined} /> : null}
           {(() => {
             // Who may remove (mirrors remove_leads()): admins, the manager;
             // a rep only a lead they added by hand.

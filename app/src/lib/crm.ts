@@ -32,6 +32,7 @@
 
 import { type DocumentMeta } from '@/lib/documents';
 import { serviceFromSource } from '@/lib/crmTags';
+import { phoneKey, streetKey } from '@/lib/customerMatch';
 import { statusForStage } from '@/lib/stages';
 import { supabase } from '@/lib/supabase';
 import { type Customer } from '@/lib/types';
@@ -74,6 +75,8 @@ export interface CustomerInput {
    */
   sms_opt_in_at?: string | null;
   sms_opt_in_source?: string | null;
+  /** They replied STOP as a lead (2026-12-29): the customer starts opted out. */
+  sms_opt_out_at?: string | null;
   /** The service tag carried over from a lead at conversion (2026-12-28). */
   tag_service?: string | null;
 }
@@ -299,6 +302,7 @@ export async function createCustomerRow(input: CustomerInput): Promise<CreateCus
         notes: input.notes,
         ...(input.sms_opt_in_at ? { sms_opt_in_at: input.sms_opt_in_at } : {}),
         ...(input.sms_opt_in_source ? { sms_opt_in_source: input.sms_opt_in_source } : {}),
+        ...(input.sms_opt_out_at ? { sms_opt_out_at: input.sms_opt_out_at } : {}),
         ...(input.tag_service != null ? { tag_service: input.tag_service } : {}),
       })
       .select(CUSTOMER_COLUMNS)
@@ -988,8 +992,96 @@ export type ConvertLeadResult =
   | { ok: true; customerId: string; jobId: string | null; jobNumber: string | null; warning?: string }
   | { ok: false; message: string };
 
+interface ConvertibleLead {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  converted_job_id: string | null;
+  converted_customer_id: string | null;
+  sms_opt_in_at: string | null;
+  sms_opt_in_source: string | null;
+  sms_opt_out_at: string | null;
+  source: string | null;
+  tag_service: string | null;
+}
+
+/** Linking a lead to a customer on file: fill the blanks, note what differs. */
+async function fillCustomerFromLead(
+  customerId: string,
+  lead: ConvertibleLead,
+): Promise<{ ok: true; name: string; address: string | null; warning?: string } | { ok: false; message: string }> {
+  const { data, error } = await supabase
+    .from('customers')
+    .select('id, name, phone, email, address, tag_service, sms_opt_in_at, sms_opt_out_at, archived_at')
+    .eq('company', COMPANY)
+    .eq('id', customerId)
+    .maybeSingle();
+  if (error || !data) return { ok: false, message: 'Could not read that customer.' };
+  const on = data as {
+    name: string;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    tag_service: string | null;
+    sms_opt_in_at: string | null;
+    sms_opt_out_at: string | null;
+    archived_at: string | null;
+  };
+  if (on.archived_at) return { ok: false, message: `${on.name} is archived. Restore them first.` };
+
+  const patch: Record<string, string> = {};
+  const differs: string[] = [];
+  const has = (v: string | null) => Boolean(v?.trim());
+  if (has(lead.phone)) {
+    if (!has(on.phone)) patch.phone = lead.phone!;
+    else if (phoneKey(on.phone) !== phoneKey(lead.phone)) differs.push(`Phone: ${lead.phone}`);
+  }
+  if (has(lead.email)) {
+    if (!has(on.email)) patch.email = lead.email!;
+    else if (on.email!.trim().toLowerCase() !== lead.email!.trim().toLowerCase()) differs.push(`Email: ${lead.email}`);
+  }
+  if (has(lead.address)) {
+    if (!has(on.address)) patch.address = lead.address!;
+    else if ((streetKey(on.address) ?? on.address) !== (streetKey(lead.address) ?? lead.address)) {
+      differs.push(`Address: ${lead.address}`);
+    }
+  }
+  const service = lead.tag_service ?? serviceFromSource(lead.source);
+  if (on.tag_service === null && service) patch.tag_service = service;
+  // Consent and STOP belong to the handset, so only when it is the same one.
+  if (patch.phone || (phoneKey(on.phone) !== null && phoneKey(on.phone) === phoneKey(lead.phone))) {
+    if (!on.sms_opt_in_at && lead.sms_opt_in_at) {
+      patch.sms_opt_in_at = lead.sms_opt_in_at;
+      if (lead.sms_opt_in_source) patch.sms_opt_in_source = lead.sms_opt_in_source;
+    }
+    if (!on.sms_opt_out_at && lead.sms_opt_out_at) patch.sms_opt_out_at = lead.sms_opt_out_at;
+  }
+  if (Object.keys(patch).length > 0) {
+    const { data: saved, error: patchError } = await supabase
+      .from('customers')
+      .update(patch)
+      .eq('company', COMPANY)
+      .eq('id', customerId)
+      .select('id');
+    if (patchError || !saved?.length) {
+      return { ok: false, message: crmError(patchError, 'Only owners and operators can change customers.') };
+    }
+  }
+  // Where the new work is: the lead's address first, else the one on file.
+  const address = has(lead.address) ? lead.address : on.address;
+  if (differs.length > 0) {
+    const note = await addCustomerNote({ customerId, body: `From their lead (${lead.name}):\n${differs.join('\n')}` });
+    if (!note.ok) return { ok: true, name: on.name, address, warning: `Not copied to ${on.name}: ${differs.join(', ')}.` };
+  }
+  return { ok: true, name: on.name, address };
+}
+
 /**
- * Turn a lead into a real customer, optionally opening its first project.
+ * Turn a lead into a customer — a new one, or (`customerId`, 2026-12-29) one
+ * we already have — optionally opening a project.
  *
  * ORDER MATTERS AND IT IS NOT ATOMIC. Supabase's REST API has no
  * multi-statement transaction, so this runs customer → job → lead in that
@@ -998,15 +1090,20 @@ export type ConvertLeadResult =
  * in the funnel where somebody will notice it, rather than marking it won with
  * nothing behind it. A half-finished conversion is reported as a warning, not
  * swallowed. (Same reasoning as `documents.ts::splitPayment`.)
+ *
+ * An existing customer keeps everything on file: the lead only fills in blanks,
+ * and a different phone, email or address is written to a note instead.
  */
 export async function convertLeadToCustomer(
   leadId: string,
-  options?: { createJob?: boolean },
+  options?: { createJob?: boolean; customerId?: string | null },
 ): Promise<ConvertLeadResult> {
   try {
     const { data: lead, error: leadError } = await supabase
       .from('leads')
-      .select('id, name, phone, email, address, notes, converted_job_id, status, sms_opt_in_at, sms_opt_in_source, source, tag_service')
+      .select(
+        'id, name, phone, email, address, notes, converted_job_id, converted_customer_id, status, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, source, tag_service',
+      )
       .eq('company', COMPANY)
       .eq('id', leadId)
       .maybeSingle();
@@ -1014,50 +1111,56 @@ export async function convertLeadToCustomer(
       return { ok: false, message: 'Could not read that lead.' };
     }
 
-    const row = lead as {
-      id: string;
-      name: string;
-      phone: string | null;
-      email: string | null;
-      address: string | null;
-      notes: string | null;
-      sms_opt_in_at?: string | null;
-      sms_opt_in_source?: string | null;
-      source?: string | null;
-      tag_service?: string | null;
-    };
+    const row = lead as ConvertibleLead;
+    if (row.converted_job_id) {
+      return { ok: false, message: 'This lead already has a job, so it is already on a customer.' };
+    }
 
-    // Consent recorded on the lead (website checkbox, server-stamped) travels
-    // with the person; a converted customer must not lose their A2P record.
-    const created = await createCustomerRow({
-      name: row.name,
-      phone: row.phone,
-      email: row.email,
-      address: row.address,
-      notes: row.notes,
-      sms_opt_in_at: row.sms_opt_in_at ?? null,
-      sms_opt_in_source: row.sms_opt_in_source ?? null,
-      // What the work is travels too (New Install, Solar Shield…). The type
-      // tag does not: they are a Customer now, whatever they were as a lead.
-      tag_service: row.tag_service ?? serviceFromSource(row.source),
-    });
-    if (!created.ok) return { ok: false, message: created.message };
-    const customerId = created.customer.id;
+    let customerId: string;
+    let warning: string | undefined;
+    let { name, address } = row;
+    // Already linked (by another admin, or a try that stopped half way): stay
+    // with that customer rather than make a second one.
+    const existingId = options?.customerId ?? row.converted_customer_id ?? null;
+    if (existingId) {
+      const linked = await fillCustomerFromLead(existingId, row);
+      if (!linked.ok) return linked;
+      customerId = existingId;
+      ({ name, address, warning } = linked);
+    } else {
+      // Consent recorded on the lead (website checkbox, server-stamped) travels
+      // with the person; a converted customer must not lose their A2P record.
+      // So does a STOP.
+      const created = await createCustomerRow({
+        name: row.name,
+        phone: row.phone,
+        email: row.email,
+        address: row.address,
+        notes: row.notes,
+        sms_opt_in_at: row.sms_opt_in_at,
+        sms_opt_in_source: row.sms_opt_in_source,
+        sms_opt_out_at: row.sms_opt_out_at,
+        // What the work is travels too (New Install, Solar Shield…). The type
+        // tag does not: they are a Customer now, whatever they were as a lead.
+        tag_service: row.tag_service ?? serviceFromSource(row.source),
+      });
+      if (!created.ok) return { ok: false, message: created.message };
+      customerId = created.customer.id;
+    }
 
     let jobId: string | null = null;
     let jobNumber: string | null = null;
-    let warning: string | undefined;
 
     if (options?.createJob) {
       // Lazy so `lib/crm.ts` never statically depends on `lib/jobs.ts` — see
       // the DEPENDENCY DIRECTION note at the top of this file.
       const { createJob } = await import('@/lib/jobs');
       const job = await createJob({
-        name: row.name,
+        name,
         description: row.notes,
         status: statusForStage('Pending Estimate'),
         stage: 'Pending Estimate',
-        address: row.address,
+        address,
         customer_id: customerId,
         project_manager: null,
         project_manager_phone: null,
@@ -1072,31 +1175,23 @@ export async function convertLeadToCustomer(
         jobId = job.id;
         jobNumber = job.jobNumber;
       } else {
-        warning = `${row.name} was added as a customer, but the project could not be created: ${job.message}`;
+        warning = `${warning ? `${warning} ` : ''}${name} is a customer now, but the project could not be created: ${job.message}`;
       }
     }
 
     // `converted_customer_id` (2026-12-13) fires the server trigger that moves
-    // the lead's texts, calls, note entries and tasks onto the new customer,
-    // so its thread starts with the whole history. A database without that
-    // migration rejects the unknown column: retry without it rather than
-    // leave the lead open.
-    let { error: updateError } = await supabase
+    // the lead's texts, calls, note entries and tasks onto the customer, so
+    // its thread has the whole history.
+    const { data: moved, error: updateError } = await supabase
       .from('leads')
-      .update({ status: 'won', converted_job_id: jobId, converted_customer_id: customerId })
+      .update({ status: 'won', converted_customer_id: customerId, ...(jobId ? { converted_job_id: jobId } : {}) })
       .eq('company', COMPANY)
-      .eq('id', leadId);
-    if (updateError && /converted_customer_id/.test(updateError.message ?? '')) {
-      ({ error: updateError } = await supabase
-        .from('leads')
-        .update({ status: 'won', converted_job_id: jobId })
-        .eq('company', COMPANY)
-        .eq('id', leadId));
-    }
-    if (updateError) {
+      .eq('id', leadId)
+      .select('id');
+    if (updateError || !moved?.length) {
       warning =
         (warning ? warning + ' ' : '') +
-        'The customer was created, but the lead is still showing as open — mark it won on the Sales tab.';
+        'The customer is ready, but the lead still shows as open. Convert it again and pick this customer.';
     }
 
     return { ok: true, customerId, jobId, jobNumber, warning };

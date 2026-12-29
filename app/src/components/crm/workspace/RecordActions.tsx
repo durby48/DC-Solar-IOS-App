@@ -3,9 +3,10 @@ import { type useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ConvertLeadBox } from '@/components/crm/ConvertLeadSheet';
 import { ADMIN_STATUSES, SALES_STATUSES, SALES_STATUS_LABEL } from '@/components/crm/workspace/DetailPanel';
 import { colors, crmBrand, radii, spacing } from '@/constants/theme';
-import { convertLeadToCustomer, type CustomerJob } from '@/lib/crm';
+import { type CustomerJob } from '@/lib/crm';
 import { rememberCallPerson, scriptPersonOf } from '@/lib/callScript';
 import { LEAD_STATUS_LABEL, type WorkspaceRecord } from '@/lib/crmWorkspace';
 import { useKeypadLift } from '@/lib/dialerWindow';
@@ -27,8 +28,8 @@ import { inAppCallingSupported } from '@/lib/voice';
  *     sheet of 44 pt rows (same writes as DetailPanel: `setLeadStatus`,
  *     `updateJobStage`).
  *   - `prepareEstimateJob` — the job an estimate hangs off: the customer's
- *     current job, a won lead's job, or (after a confirm) a converted lead /
- *     a fresh project.
+ *     current job, a won lead's job, or (after a confirm) a fresh project. A
+ *     lead goes through `ConvertLeadSheet` first.
  */
 
 /** Hit target floor for everything here (Apple HIG). */
@@ -201,17 +202,29 @@ export function StageOptions({
   job,
   isSales,
   onDone,
+  onConverted,
 }: {
   record: WorkspaceRecord;
   job: CustomerJob | null;
   isSales: boolean;
   onDone: () => void;
+  /** Admins: Won asks which customer, in this same sheet, then reports back. */
+  onConverted?: (customerId: string) => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [converting, setConverting] = useState(false);
 
   if (record.kind === 'lead' && record.lead) {
     const current = record.lead.status;
+    if (converting && onConverted) {
+      return (
+        <View style={styles.sheetList}>
+          <Text style={styles.convertTitle}>Won: make {record.name} a customer</Text>
+          <ConvertLeadBox lead={record} onDone={(r) => onConverted(r.customerId)} />
+        </View>
+      );
+    }
     return (
       <View style={styles.sheetList}>
         {(isSales ? SALES_STATUSES : ADMIN_STATUSES).map((st) => {
@@ -226,6 +239,7 @@ export function StageOptions({
               busy={busy === st}
               onPress={async () => {
                 if (st === current) return onDone();
+                if (st === 'won' && onConverted && !record.lead?.converted_job_id) return setConverting(true);
                 setBusy(st);
                 setError(null);
                 const result = await setLeadStatus(record.id, st as LeadStatus);
@@ -269,7 +283,7 @@ export function StageOptions({
 
 /**
  * What "Estimate" has to do first. `direct` = a job already exists (open the
- * builder now); `convert` = a lead that becomes a customer + project;
+ * builder now); `convert` = a lead that becomes a customer first (`ConvertLeadSheet`);
  * `newJob` = a customer with no project yet.
  */
 export function estimatePlan(record: WorkspaceRecord): { kind: 'direct'; jobId: string } | { kind: 'convert' } | { kind: 'newJob' } {
@@ -280,18 +294,13 @@ export function estimatePlan(record: WorkspaceRecord): { kind: 'direct'; jobId: 
   return record.currentJob ? { kind: 'direct', jobId: record.currentJob.id } : { kind: 'newJob' };
 }
 
-/** Run the convert / new-project step. The caller has already confirmed. */
+/** Open the new project if one is needed. The caller has already confirmed. */
 export async function prepareEstimateJob(
   record: WorkspaceRecord,
-): Promise<{ ok: true; jobId: string; customerId: string | null; warning?: string } | { ok: false; message: string }> {
+): Promise<{ ok: true; jobId: string; customerId: string | null } | { ok: false; message: string }> {
   const plan = estimatePlan(record);
   if (plan.kind === 'direct') return { ok: true, jobId: plan.jobId, customerId: record.kind === 'customer' ? record.id : null };
-  if (plan.kind === 'convert') {
-    const result = await convertLeadToCustomer(record.id, { createJob: true });
-    if (!result.ok) return result;
-    if (!result.jobId) return { ok: false, message: result.warning ?? 'The customer was created, but not its project.' };
-    return { ok: true, jobId: result.jobId, customerId: result.customerId, warning: result.warning };
-  }
+  if (plan.kind === 'convert') return { ok: false, message: 'Make this lead a customer first.' };
   const job = await createJob({
     name: record.name,
     description: null,
@@ -343,6 +352,7 @@ const styles = StyleSheet.create({
   barLabel: { color: colors.ink, fontSize: 11, fontWeight: '700' },
   barLabelMuted: { color: colors.inkSoft },
   sheetList: { gap: 2 },
+  convertTitle: { color: colors.ink, fontSize: 15, fontWeight: '800', marginBottom: spacing.sm },
   sheetRow: {
     minHeight: TOUCH + 4,
     flexDirection: 'row',

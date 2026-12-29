@@ -323,23 +323,43 @@ export async function fetchSalesData(): Promise<SalesData | null> {
  * `converted_job_id` but is not a customer until the visit is paid, so
  * `scheduled` / `visit_done` leads are included. The CRM decides who sees the
  * lead and who sees the customer record behind it (`CrmWorkspace`).
+ *
+ * A lead that became a customer WITHOUT a project has no `converted_job_id`,
+ * so it used to stay here for ever beside its customer (2026-12-29, Bruce
+ * Rozenblit). It is left out once the caller can see that customer; a rep who
+ * cannot (they see customers through jobs) keeps the lead, or the person would
+ * disappear on them.
  */
 export async function fetchOpenLeads(): Promise<Lead[]> {
   try {
     const { data, error } = await supabase
       .from('leads')
       .select(
-        'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website, tag_type, tag_service',
+        'id, created_at, name, phone, email, address, source, status, assigned_to, estimated_value, notes, converted_job_id, lost_reason, source_ref, sms_opt_in_at, sms_opt_in_source, sms_opt_out_at, call_first, import_batch, lat, lng, geocode_status, installer, temperature, created_by, last_hail_at, last_hail_size, last_hail_miles, is_commercial, panel_count, occupancy, occupancy_note, building_owner, website, tag_type, tag_service, converted_customer_id',
       )
       .eq('company', COMPANY)
       .is('removed_at', null)
       .or('converted_job_id.is.null,status.in.(scheduled,visit_done)')
       .order('created_at', { ascending: false });
     if (error || !data) return [];
-    return (data as unknown as Lead[]).map((l) => ({
-      ...l,
-      estimated_value: l.estimated_value != null ? Number(l.estimated_value) : null,
-    }));
+    const rows = data as unknown as Lead[];
+    const converted = (l: Lead) => (l.converted_job_id ? null : (l.converted_customer_id ?? null));
+    const customerIds = [...new Set(rows.map(converted).filter((id): id is string => id !== null))];
+    const visible = new Set<string>();
+    // In batches: the ids travel in the URL.
+    for (let i = 0; i < customerIds.length; i += 100) {
+      const { data: found } = await supabase.from('customers').select('id').in('id', customerIds.slice(i, i + 100));
+      for (const c of (found ?? []) as { id: string }[]) visible.add(c.id);
+    }
+    return rows
+      .filter((l) => {
+        const customerId = converted(l);
+        return customerId === null || !visible.has(customerId);
+      })
+      .map((l) => ({
+        ...l,
+        estimated_value: l.estimated_value != null ? Number(l.estimated_value) : null,
+      }));
   } catch {
     return [];
   }

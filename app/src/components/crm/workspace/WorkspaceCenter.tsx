@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { ConvertLeadSheet } from '@/components/crm/ConvertLeadSheet';
 import { EditorSheet } from '@/components/contacts/EditorSheet';
 import { AppointmentComposer } from '@/components/crm/workspace/Appointments';
 import {
@@ -706,8 +707,32 @@ export function WorkspaceCenter({
             setSheet(null);
             onRecordChanged?.();
           }}
+          onConverted={
+            isAdmin
+              ? (customerId) => {
+                  setSheet(null);
+                  onEstimateReady?.(customerId);
+                }
+              : undefined
+          }
         />
       </EditorSheet>
+      {record.kind === 'lead' && isAdmin ? (
+        <ConvertLeadSheet
+          visible={sheet === 'estimate' && estimateStep.kind === 'convert'}
+          lead={record}
+          projectRequired
+          onClose={() => setSheet(null)}
+          onDone={(r) => {
+            setSheet(null);
+            onEstimateReady?.(r.customerId);
+            // No job id = the project failed; the box already said why.
+            if (r.jobId) {
+              router.push({ pathname: '/document-builder', params: { jobId: r.jobId, type: 'estimate' } } as never);
+            }
+          }}
+        />
+      ) : null}
       {record.kind === 'lead' ? (
         <EditorSheet visible={sheet === 'book'} title={`Book with ${record.name}`} onClose={() => setSheet(null)}>
           <AppointmentComposer
@@ -723,13 +748,11 @@ export function WorkspaceCenter({
           />
         </EditorSheet>
       ) : null}
-      <EditorSheet visible={sheet === 'estimate'} title="Create estimate" onClose={() => setSheet(null)}>
+      <EditorSheet visible={sheet === 'estimate' && estimateStep.kind !== 'convert'} title="Create estimate" onClose={() => setSheet(null)}>
         <Text style={styles.sheetBody}>
-          {estimateStep.kind === 'convert'
-            ? `${record.name} is still a lead. Make them a customer? This creates the customer and a project at Pending Estimate, marks the lead Won, then opens the estimate.`
-            : estimateStep.kind === 'newJob'
-              ? `${record.name} has no project yet. Open one at Pending Estimate and start its estimate?`
-              : 'Opening the estimate…'}
+          {estimateStep.kind === 'newJob'
+            ? `${record.name} has no project yet. Open one at Pending Estimate and start its estimate?`
+            : 'Opening the estimate…'}
         </Text>
         {estimateError ? <Text style={styles.noteError}>{estimateError}</Text> : null}
         <Pressable
@@ -739,9 +762,7 @@ export function WorkspaceCenter({
           {estimateBusy ? (
             <ActivityIndicator color={colors.textOnAction} size="small" />
           ) : (
-            <Text style={styles.sheetPrimaryText}>
-              {estimateStep.kind === 'convert' ? 'Convert and create estimate' : 'Create estimate'}
-            </Text>
+            <Text style={styles.sheetPrimaryText}>Create estimate</Text>
           )}
         </Pressable>
         <Pressable onPress={() => setSheet(null)} style={({ pressed }) => [styles.sheetSecondary, pressed && styles.pressed]}>

@@ -126,10 +126,11 @@ export function isPlainLead(record: WorkspaceRecord): boolean {
 /**
  * Why this type cannot be picked on this record, or null when it can. Being a
  * customer is a real thing with jobs and money behind it, so a tag alone never
- * turns a lead into one (or back).
+ * turns a lead into one (or back). An admin picking Customer on a lead gets the
+ * convert box instead (`RecordTags`, 2026-12-29); everyone else gets this hint.
  */
 export function typeBlocked(record: WorkspaceRecord, label: string): string | null {
-  if (record.kind === 'lead' && same(label, TYPE_CUSTOMER)) return 'use Convert';
+  if (record.kind === 'lead' && same(label, TYPE_CUSTOMER)) return 'admins only';
   if (record.kind === 'customer' && (same(label, TYPE_LEAD) || same(label, TYPE_COLD_CALL))) return 'leads only';
   return null;
 }

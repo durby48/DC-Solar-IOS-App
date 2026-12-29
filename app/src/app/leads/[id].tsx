@@ -3,6 +3,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { ConvertLeadSheet } from '@/components/crm/ConvertLeadSheet';
 import { CustomerAvatar } from '@/components/CustomerAvatar';
 import { Field } from '@/components/forms/Field';
 import { StatusPill } from '@/components/StatusPill';
@@ -19,7 +20,7 @@ import {
   SkeletonList,
 } from '@/components/ui';
 import { colors, hubColors, radii, spacing } from '@/constants/theme';
-import { convertLeadToCustomer, fetchCustomerJobs, findCustomerForLead, type CustomerJob } from '@/lib/crm';
+import { fetchCustomerJobs, findCustomerForLead, type CustomerJob } from '@/lib/crm';
 import { getDocumentUrl } from '@/lib/data';
 import { formatShortDate } from '@/lib/dates';
 import type { LineItem } from '@/lib/documents';
@@ -89,7 +90,7 @@ export default function LeadDetailScreen() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Conversion.
-  const [converting, setConverting] = useState<null | 'customer' | 'project'>(null);
+  const [converting, setConverting] = useState(false);
 
   // Once converted (2026-09-12, lead → job cross-link): the customer this
   // lead became and their jobs, so the record and the work stay one tap away.
@@ -172,6 +173,11 @@ export default function LeadDetailScreen() {
   const changeStatus = async (next: LeadStatus) => {
     if (!lead || lead.status === next) return;
     setError(null);
+    // Won means they are a customer: say which one.
+    if (next === 'won' && role?.isAdmin && !lead.converted_job_id) {
+      setConverting(true);
+      return;
+    }
     const result = await setLeadStatus(lead.id, next);
     if (!result.ok) setError(result.message);
     await load();
@@ -256,23 +262,6 @@ export default function LeadDetailScreen() {
     setConfirmDeleteId(null);
     if (!result.ok) setError(result.message);
     await load();
-  };
-
-  const convert = async (createJob: boolean) => {
-    if (!lead) return;
-    setConverting(createJob ? 'project' : 'customer');
-    setError(null);
-    const result = await convertLeadToCustomer(lead.id, { createJob });
-    setConverting(null);
-    if (!result.ok) {
-      setError(result.message);
-      return;
-    }
-    haptics.success();
-    if (result.warning) setStatus(result.warning);
-    // Land on the new customer — the project (and its estimates, with real
-    // financial weight) live there from now on.
-    router.replace({ pathname: '/crm/[id]', params: { id: result.customerId } });
   };
 
   const tone = lead ? leadStatusTone(lead.status) : null;
@@ -631,26 +620,11 @@ export default function LeadDetailScreen() {
                 />
                 <Card style={styles.card}>
                   <AppText variant="caption" color={colors.textMuted}>
-                    Converting creates the customer record{' '}
-                    (and optionally the project with a DC job number). Estimates, invoices and every
-                    financial figure belong to the project — never to the lead.
+                    Link this lead to a customer you already have, or create a new one, with or without a
+                    project. Estimates and invoices belong to the project, never to the lead.
                   </AppText>
                   <View style={styles.buttonRow}>
-                    <Button
-                      label="Convert to customer"
-                      size="sm"
-                      variant="secondary"
-                      loading={converting === 'customer'}
-                      disabled={converting !== null}
-                      onPress={() => void convert(false)}
-                    />
-                    <Button
-                      label="Convert + create project"
-                      size="sm"
-                      loading={converting === 'project'}
-                      disabled={converting !== null}
-                      onPress={() => void convert(true)}
-                    />
+                    <Button label="Make customer" size="sm" onPress={() => setConverting(true)} />
                   </View>
                 </Card>
               </>
@@ -669,6 +643,19 @@ export default function LeadDetailScreen() {
           </>
         )}
       </Screen>
+      {lead ? (
+        <ConvertLeadSheet
+          visible={converting}
+          lead={lead}
+          onClose={() => setConverting(false)}
+          onDone={(r) => {
+            setConverting(false);
+            haptics.success();
+            // Land on the customer: the project and its estimates live there.
+            router.replace({ pathname: '/crm/[id]', params: { id: r.customerId } });
+          }}
+        />
+      ) : null}
     </>
   );
 }
